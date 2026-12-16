@@ -1,0 +1,14 @@
+{
+  "adr": "ADR-013",
+  "version": 2,
+  "threshold": 90,
+  "weights": { "CRITICAL": 40, "HIGH": 20, "MEDIUM": 5, "LOW": 1 },
+  "blocking": ["CRITICAL", "HIGH"],
+  "security_severity_min": { "CRITICAL": 9.0, "HIGH": 7.0, "MEDIUM": 4.0 },
+  "level_map": { "error": "HIGH", "warning": "MEDIUM", "note": "LOW", "none": "LOW" },
+  "default_level": "warning",
+  "unknown_severity": "MEDIUM",
+  "always_critical": ["gitleaks"],
+  "non_waivable_tools": ["gitleaks"],
+  "required_tools": ["semgrep", "codeql", "gitleaks", "trivy"]
+}

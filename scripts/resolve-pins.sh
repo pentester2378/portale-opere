@@ -19,7 +19,7 @@ action_pin() { # repo
          | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))]
     | sort_by(ltrimstr("v") | split(".") | map(tonumber)) | last')
   sha=$(gh api "repos/$repo/commits/$tag" --jq .sha)
-  used=$(grep -oE "uses: $repo(/[a-z-]+)?@[0-9a-f]{40} # v[0-9.]+" "$WF" | head -n1 | sed 's/.*# //')
+  used=$(grep -oE "uses: $repo(/[a-z-]+)?@[0-9a-f]{40} # v[0-9.]+" "$WF" | head -n1 | sed 's/.*# //' || true)
   printf '%-22s ultima %-9s %s | in uso %-9s %s\n' "$repo" "$tag" "$sha" "${used:-assente}" \
     "$([ "$used" = "$tag" ] && echo OK || echo AGGIORNARE)"
 }
@@ -37,7 +37,7 @@ image_digest() { # registro repo tag
   digest=$(curl -fsSI -H "Authorization: Bearer $token" \
     -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
     "$url" | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:" {print $2}')
-  used=$(grep -oE "$repo@sha256:[0-9a-f]{64}" "$WF" | head -n1 | sed 's/.*@//')
+  used=$(grep -oE "$repo@sha256:[0-9a-f]{64}" "$WF" | head -n1 | sed 's/.*@//' || true)
   printf '%-22s ultima %-9s %s | %s\n' "$repo" "$tag" "$digest" \
     "$([ "$used" = "$digest" ] && echo OK || echo "AGGIORNARE (in uso ${used:-assente})")"
 }
@@ -45,6 +45,8 @@ image_digest() { # registro repo tag
 echo "== Azioni (ultima release stabile, SHA del commit)"
 action_pin actions/checkout
 action_pin github/codeql-action
+action_pin actions/upload-artifact
+action_pin actions/download-artifact
 
 echo
 echo "== Scanner (ultima release, digest dell'immagine)"
