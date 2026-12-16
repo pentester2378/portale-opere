@@ -1,0 +1,5 @@
+# Revisione obbligatoria dell'approvatore indipendente per i file che governano la pipeline
+# (handoff 6.1, ADR-007). Il ruleset su main rende obbligatoria questa revisione.
+/.github/   @pentester2378-approver
+/.security/ @pentester2378-approver
+/scripts/   @pentester2378-approver
