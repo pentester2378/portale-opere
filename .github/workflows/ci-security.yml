@@ -37,6 +37,12 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-semgrep
+          path: semgrep.sarif
+          if-no-files-found: error
+          retention-days: 7
 
   codeql:
     name: codeql
@@ -57,6 +63,13 @@ jobs:
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: codeql
+          output: codeql-sarif
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-codeql
+          path: codeql-sarif/*.sarif
+          if-no-files-found: error
+          retention-days: 7
 
   gitleaks:
     name: gitleaks
@@ -79,6 +92,12 @@ jobs:
         with:
           sarif_file: gitleaks.sarif
           category: gitleaks
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-gitleaks
+          path: gitleaks.sarif
+          if-no-files-found: error
+          retention-days: 7
 
   trivy:
     name: trivy
@@ -100,3 +119,55 @@ jobs:
         with:
           sarif_file: trivy.sarif
           category: trivy
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-trivy
+          path: trivy.sarif
+          if-no-files-found: error
+          retention-days: 7
+
+  # Gate tecnico SAST (ADR-013, ADR-007): registra PASS, FAIL o ERROR dai 4 SARIF e carica sempre
+  # le evidenze. Gira anche se uno scanner fallisce (always), cosi un errore tecnico diventa ERROR.
+  # Non e un controllo obbligatorio: la decisione di rilascio, con le eventuali Risk Acceptance e i
+  # ticket, spetta al release-policy-gate pubblicato dal controller su dast-zap-01 (ADR-018).
+  technical-security-gate:
+    name: technical-security-gate
+    needs: [semgrep, codeql, gitleaks, trivy]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.score.outputs.verdict }}
+      score: ${{ steps.score.outputs.score }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scarico dei SARIF
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: sarif-*
+          path: sarif
+      - name: Calcolo del punteggio
+        id: score
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          node --version
+          node scripts/sast-gate.mjs --sarif-dir sarif \
+            --policy .security/sast-policy.json --out sast-result.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: sast-result
+          path: sast-result.json
+          retention-days: 30
+      - name: Esito del gate
+        env:
+          VERDICT: ${{ steps.score.outputs.verdict }}
+        run: |
+          echo "Esito: ${VERDICT:-assente}"
+          test "$VERDICT" = "PASS"
