@@ -10,7 +10,9 @@
   "scripts": {
     "start": "node src/server.js",
     "db:migrate": "node --env-file-if-exists=.env database/migrate.mjs",
-    "db:status": "node --env-file-if-exists=.env database/migrate.mjs --status"
+    "db:status": "node --env-file-if-exists=.env database/migrate.mjs --status",
+    "db:seed": "node --env-file-if-exists=.env database/seed.mjs",
+    "test": "node --env-file-if-exists=.env --test --test-reporter=spec \"tests/**/*.test.mjs\""
   },
   "dependencies": {
     "pg": "8.23.1"
