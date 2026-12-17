@@ -35,7 +35,7 @@ test('APP01 una seconda esecuzione delle migration non applica nulla', () => {
 test('APP01 le tabelle del modello esistono', async () => {
   const { rows } = await app.query(
     "SELECT string_agg(table_name, ' ' ORDER BY table_name) AS t FROM information_schema.tables WHERE table_schema = 'public'");
-  assert.equal(rows[0].t, 'associati audit_log opere tipologie users');
+  assert.equal(rows[0].t, 'associati audit_log opere sessioni tipologie users');
 });
 
 test('APP01 una migration modificata dopo l\'applicazione blocca le migration', async () => {
