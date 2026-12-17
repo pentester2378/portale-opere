@@ -1,0 +1,72 @@
+name: functional-tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Permessi di base: sola lettura del codice.
+permissions:
+  contents: read
+
+concurrency:
+  group: functional-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Test funzionali (handoff 6.2, controllo obbligatorio dal CP1-ENFORCE): database temporaneo
+  # con gli stessi utenti e privilegi degli altri ambienti, migration, dati sintetici, test.
+  functional-tests:
+    name: functional-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        # PostgreSQL 17.12 su Debian 13 dal mirror ufficiale ECR Public (stesso digest di Docker Hub,
+        # senza i limiti di Docker Hub sugli IP condivisi). Database usa e getta sul runner temporaneo.
+        image: public.ecr.aws/docker/library/postgres@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: portale_ci
+      PGUSER_MIGRATE: portale_migrate
+      PGUSER_APP: portale_app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Dipendenze dal lockfile
+        run: |
+          node --version
+          npm ci
+      - name: Password temporanee degli utenti del database
+        run: |
+          for v in PGPASSWORD_MIGRATE PGPASSWORD_APP; do
+            p=$(openssl rand -hex 24)
+            echo "::add-mask::$p"
+            echo "$v=$p" >> "$GITHUB_ENV"
+          done
+      - name: Utenti, database e privilegi (database/bootstrap.sql)
+        run: psql -h 127.0.0.1 -U postgres -d postgres -q -v ON_ERROR_STOP=1 -v db=portale_ci -f database/bootstrap.sql
+      - name: Migration e dati sintetici
+        run: |
+          npm run db:migrate
+          npm run db:seed
+      - name: Test
+        run: npm test
