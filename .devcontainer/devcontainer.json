@@ -11,5 +11,13 @@
       ]
     }
   },
+  "postCreateCommand": "bash .devcontainer/setup-db.sh",
+  "postStartCommand": "if command -v pg_ctlcluster >/dev/null 2>&1; then sudo service postgresql start; fi",
+  "portsAttributes": {
+    "5432": {
+      "label": "PostgreSQL (solo sviluppo)",
+      "onAutoForward": "ignore"
+    }
+  },
   "remoteUser": "node"
 }
