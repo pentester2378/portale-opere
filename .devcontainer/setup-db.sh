@@ -6,6 +6,8 @@
 #   portale_migrate  proprietario del database, esegue le migration (DDL)
 #   portale_app      usato dall'applicazione, solo SELECT/INSERT/UPDATE/DELETE (DML)
 # Le password sono generate in locale e scritte in .env, che deve essere ignorato da Git.
+# In .env anche le chiavi dell'applicazione (CP1-AUTH): segreto delle sessioni, password degli
+# utenti sintetici del seed, TRUST_PROXY=1 per il port forwarding HTTPS del Codespace.
 # Si puo' rieseguire: riusa le password gia' presenti in .env e non cancella dati.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -43,6 +45,10 @@ add_var PGUSER_MIGRATE portale_migrate
 add_var PGPASSWORD_MIGRATE "$MIGRATE_PW"
 add_var PGUSER_APP portale_app
 add_var PGPASSWORD_APP "$APP_PW"
+add_var SESSION_SECRET "$(new_pw)$(new_pw)"
+add_var SEED_PASSWORD_ADMIN "$(new_pw)"
+add_var SEED_PASSWORD_USER "$(new_pw)"
+add_var TRUST_PROXY 1
 chmod 600 "$ENV_FILE"
 
 # 5) Utenti: creati se mancano; password allineate a .env (passate via stdin, non come argomenti).

@@ -1,0 +1,7 @@
+<%- include('parti/testa', { titolo: 'Home' }) %>
+<h1>Portale opere e associati</h1>
+<p>Consultazione delle opere tutelate e dei diritti maturati. Ambiente di prova con dati sintetici.</p>
+<% if (user) { %>
+<p>Accesso eseguito come <strong><%= user.username %></strong>, ruolo <strong><%= user.role %></strong>.</p>
+<% } %>
+<%- include('parti/piede') %>

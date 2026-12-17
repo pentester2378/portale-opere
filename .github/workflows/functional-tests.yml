@@ -55,9 +55,9 @@ jobs:
         run: |
           node --version
           npm ci
-      - name: Password temporanee degli utenti del database
+      - name: Password temporanee (utenti del database e utenti sintetici dell'app)
         run: |
-          for v in PGPASSWORD_MIGRATE PGPASSWORD_APP; do
+          for v in PGPASSWORD_MIGRATE PGPASSWORD_APP SEED_PASSWORD_ADMIN SEED_PASSWORD_USER; do
             p=$(openssl rand -hex 24)
             echo "::add-mask::$p"
             echo "$v=$p" >> "$GITHUB_ENV"

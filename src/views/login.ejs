@@ -1,0 +1,10 @@
+<%- include('parti/testa', { titolo: 'Accedi' }) %>
+<h1>Accedi</h1>
+<% if (errore) { %><p class="error">Credenziali non valide.</p><% } %>
+<form method="post" action="/login">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <label>Utente <input name="username" value="<%= username %>" autocomplete="username" required maxlength="32"></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+  <button type="submit">Accedi</button>
+</form>
+<%- include('parti/piede') %>

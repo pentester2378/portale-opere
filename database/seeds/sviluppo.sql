@@ -1,6 +1,6 @@
 -- Dati sintetici per gli ambienti di sviluppo, CI e TEST. Mai in PROD.
 -- Nessuna persona, opera o importo reale. Si puo' rieseguire: le righe esistenti restano.
--- Gli utenti dell'applicazione non sono qui: arrivano con il CP1-AUTH.
+-- Gli utenti dell'applicazione non sono qui: li crea seed.mjs con le password dell'ambiente.
 
 INSERT INTO tipologie (nome) VALUES
   ('Musica'), ('Letteratura'), ('Audiovisivo'), ('Arti visive')

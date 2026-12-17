@@ -1,0 +1,11 @@
+<%- include('parti/testa', { titolo: 'Utenti' }) %>
+<h1>Utenti</h1>
+<table>
+  <thead><tr><th>Utente</th><th>Ruolo</th><th>Attivo</th><th>Creato il</th></tr></thead>
+  <tbody>
+  <% utenti.forEach((u) => { %>
+    <tr><td><%= u.username %></td><td><%= u.role %></td><td><%= u.active ? 'si' : 'no' %></td><td><%= u.created_at.toISOString().slice(0, 10) %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+<%- include('parti/piede') %>
