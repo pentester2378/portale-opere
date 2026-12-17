@@ -1,25 +1,32 @@
 'use strict';
-// Scheletro del Portale opere e associati: solo /health e /version.
-const http = require('node:http');
-const { version } = require('../package.json');
+// Avvio controllato: la configurazione arriva dall'ambiente e viene validata prima di aprire la porta.
+const { createApp } = require('./app');
 
-const HOST = process.env.HOST || '127.0.0.1';
-const PORT = Number(process.env.PORT) || 3000;
+function required(name) {
+  const v = process.env[name];
+  if (!v) {
+    console.error(`configurazione mancante: ${name}`);
+    process.exit(1);
+  }
+  return v;
+}
 
-const server = http.createServer((req, res) => {
-  const send = (status, body) => {
-    res.writeHead(status, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'no-store'
-    });
-    res.end(JSON.stringify(body));
-  };
-  if (req.method === 'GET' && req.url === '/health') return send(200, { status: 'ok' });
-  if (req.method === 'GET' && req.url === '/version') return send(200, { version });
-  return send(404, { error: 'not found' });
+const config = {
+  host: process.env.HOST || '127.0.0.1',
+  port: Number(process.env.PORT || 3000),
+  sessionSecret: required('SESSION_SECRET'),
+  demoUser: required('DEMO_USER'),
+  demoPasswordHash: required('DEMO_PASSWORD_HASH'),
+  secureCookies: process.env.SECURE_COOKIES === 'true',
+};
+if (config.sessionSecret.length < 32) {
+  console.error('SESSION_SECRET troppo corto (minimo 32 caratteri)');
+  process.exit(1);
+}
+
+const server = createApp(config).listen(config.port, config.host, () => {
+  console.log(`portale-opere in ascolto su ${config.host}:${config.port}`);
 });
-
-server.listen(PORT, HOST, () => {
-  console.log(`portale-opere ${version} in ascolto su http://${HOST}:${PORT}`);
-});
+const stop = () => server.close(() => process.exit(0));
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);
