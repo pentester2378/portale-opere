@@ -1,0 +1,18 @@
+<%- include('parti/testa', { titolo: opera.codice_opera }) %>
+<h1><%= opera.titolo %></h1>
+<dl>
+  <dt>Codice</dt><dd><%= opera.codice_opera %></dd>
+  <dt>Tipologia</dt><dd><%= opera.tipologia %></dd>
+  <dt>Associato</dt><dd><%= opera.codice_associato %> &middot; <%= opera.associato %></dd>
+  <dt>Anno</dt><dd><%= opera.anno %></dd>
+  <dt>Diritti maturati (EUR)</dt><dd><%= opera.diritti_maturati %></dd>
+  <dt>Descrizione</dt><dd><div class="descrizione"><%= opera.descrizione %></div></dd>
+</dl>
+<div class="azioni">
+  <a href="/opere">&larr; Elenco</a>
+  <% if (user.role === 'admin') { %>
+    <a href="/opere/<%= opera.id %>/modifica">Modifica</a>
+    <a href="/opere/<%= opera.id %>/elimina">Elimina</a>
+  <% } %>
+</div>
+<%- include('parti/piede') %>

@@ -11,7 +11,8 @@
   <a href="/" class="brand">Portale opere e associati</a>
   <nav>
   <% if (user) { %>
-    <% if (user.role === 'admin') { %><a href="/admin/users">Utenti</a><% } %>
+    <a href="/opere">Opere</a>
+    <% if (user.role === 'admin') { %><a href="/admin/users">Utenti</a><a href="/admin/audit">Audit</a><% } %>
     <form method="post" action="/logout" class="inline">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <button type="submit">Esci (<%= user.username %>)</button>

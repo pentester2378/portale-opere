@@ -14,3 +14,12 @@ th, td { padding: 8px; border-bottom: 1px solid #dde1ea; text-align: left; }
 .error { color: #c92a2a; }
 dt { font-weight: 600; margin-top: 8px; }
 footer { text-align: center; color: #6b7385; font-size: 0.85em; padding: 24px; }
+.filtri { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; background: #fff; padding: 12px; }
+.filtri label { margin: 0; }
+select, textarea { padding: 6px; margin-left: 6px; font: inherit; }
+textarea { width: 100%; min-height: 6em; margin-left: 0; }
+.campo-errore { color: #c92a2a; font-size: 0.9em; margin-left: 6px; }
+.azioni { margin: 16px 0; display: flex; gap: 12px; align-items: center; }
+.pericolo { background: #c92a2a; border-color: #c92a2a; }
+.descrizione { white-space: pre-wrap; background: #fff; padding: 12px; }
+.paginazione { display: flex; gap: 16px; margin-top: 12px; }

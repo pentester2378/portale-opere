@@ -1,0 +1,24 @@
+<%- include('parti/testa', { titolo: opera.id ? 'Modifica opera' : 'Nuova opera' }) %>
+<h1><%= opera.id ? 'Modifica opera' : 'Nuova opera' %></h1>
+<% if (Object.keys(errori).length > 0) { %><p class="error">Dati non validi: correggi i campi segnalati.</p><% } %>
+<% const errore = (campo) => errori[campo] ? errori[campo] : ''; %>
+<form method="post" action="<%= azione %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <label>Codice opera <input name="codice_opera" value="<%= opera.codice_opera ?? '' %>" required maxlength="10" placeholder="OPR-000000"><span class="campo-errore"><%= errore('codice_opera') %></span></label>
+  <label>Titolo <input name="titolo" value="<%= opera.titolo ?? '' %>" required maxlength="200" size="50"><span class="campo-errore"><%= errore('titolo') %></span></label>
+  <label>Tipologia
+    <select name="tipologia_id">
+    <% tipologie.forEach((t) => { %><option value="<%= t.id %>"<%= t.id === opera.tipologia_id ? ' selected' : '' %>><%= t.nome %></option><% }) %>
+    </select><span class="campo-errore"><%= errore('tipologia_id') %></span></label>
+  <label>Associato
+    <select name="associato_id">
+    <% associati.forEach((a) => { %><option value="<%= a.id %>"<%= a.id === opera.associato_id ? ' selected' : '' %>><%= a.codice_associato %> &middot; <%= a.nome %></option><% }) %>
+    </select><span class="campo-errore"><%= errore('associato_id') %></span></label>
+  <label>Anno <input name="anno" value="<%= opera.anno ?? '' %>" required inputmode="numeric" maxlength="4" size="6"><span class="campo-errore"><%= errore('anno') %></span></label>
+  <label>Diritti maturati (EUR) <input name="diritti_maturati" value="<%= opera.diritti_maturati ?? '' %>" inputmode="decimal" maxlength="13" size="14"><span class="campo-errore"><%= errore('diritti_maturati') %></span></label>
+  <label>Descrizione (testo semplice)<span class="campo-errore"><%= errore('descrizione') %></span>
+    <textarea name="descrizione" maxlength="2000"><%= opera.descrizione ?? '' %></textarea></label>
+  <% if (errore('campi_non_ammessi')) { %><p class="error">Campi non ammessi: <%= errore('campi_non_ammessi') %></p><% } %>
+  <div class="azioni"><button type="submit">Salva</button><a href="/opere/<%= opera.id ?? '' %>">Annulla</a></div>
+</form>
+<%- include('parti/piede') %>
