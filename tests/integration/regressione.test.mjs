@@ -107,6 +107,9 @@ test('APP08 le password non finiscono in audit_log, sessioni o users', async () 
   const c = nuovoClient(url);
   await c.anonimo();
   assert.equal((await c.req('/login', { method: 'POST', form: { username: 'admin.demo', password: tentata } })).status, 401);
+  // Nome utente unico: i test in parallelo registrano altri login falliti nello stesso momento.
+  const nome = `prova.${suffisso}`;
+  assert.equal((await c.req('/login', { method: 'POST', form: { username: nome, password: tentata } })).status, 401);
   await nuovoClient(url).login('admin.demo', process.env.SEED_PASSWORD_ADMIN);
   for (const segreto of [tentata, process.env.SEED_PASSWORD_ADMIN, process.env.SEED_PASSWORD_USER]) {
     for (const [tabella, sql] of [
@@ -118,9 +121,9 @@ test('APP08 le password non finiscono in audit_log, sessioni o users', async () 
       assert.equal(rows[0].n, 0, `password in chiaro in ${tabella}`);
     }
   }
-  const ultimo = (await owner.query(
-    "SELECT details FROM audit_log WHERE action = 'login_failed' ORDER BY id DESC LIMIT 1")).rows[0];
-  assert.deepEqual(ultimo.details, { username: 'admin.demo' }, 'solo il nome utente tentato');
+  const { rows } = await owner.query(
+    "SELECT details FROM audit_log WHERE action = 'login_failed' AND details->>'username' = $1", [nome]);
+  assert.deepEqual(rows.map((r) => r.details), [{ username: nome }], 'solo il nome utente tentato');
 });
 
 test('APP09 /version: identita\' dal file della release, altrimenti package.json', async () => {
