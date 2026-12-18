@@ -36,7 +36,11 @@ function valida(schema, body) {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ErroreValidazione({ corpo: 'atteso un oggetto JSON' });
   const campi = {};
   const valori = {};
-  for (const k of Object.keys(body)) if (!(k in schema)) campi[k] = 'campo non ammesso';
+  // Campi non previsti: i nomi inviati dal client finiscono in un elenco, mai come chiavi di un
+  // oggetto (evita la remote property injection, CodeQL js/remote-property-injection, e chiavi
+  // come __proto__ o constructor). Object.hasOwn ignora le proprieta' ereditate dal prototipo.
+  const estranei = Object.keys(body).filter((k) => !Object.hasOwn(schema, k));
+  if (estranei.length > 0) campi.campi_non_ammessi = estranei.slice(0, 20).map((k) => k.slice(0, 64)).join(', ');
   for (const [k, [regola, obbligatorio, predefinito]] of Object.entries(schema)) {
     if (body[k] === undefined) {
       if (obbligatorio) campi[k] = 'obbligatorio';

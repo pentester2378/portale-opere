@@ -147,7 +147,13 @@ test('validazione: 400 con il campo sbagliato, campi sconosciuti rifiutati', asy
     codice_opera: 'OPR-12', titolo: '', tipologia_id: 1, associato_id: 1, anno: 1700, diritti_maturati: '-1', proprietario: 'x' } });
   assert.equal(r.status, 400);
   assert.deepEqual(Object.keys(r.data.campi).sort(),
-    ['anno', 'codice_opera', 'diritti_maturati', 'proprietario', 'titolo']);
+    ['anno', 'campi_non_ammessi', 'codice_opera', 'diritti_maturati', 'titolo']);
+  assert.equal(r.data.campi.campi_non_ammessi, 'proprietario');
+  // Chiavi speciali: rifiutate come campi non ammessi, senza effetti sul prototipo.
+  const p = await admin.req('/api/tipologie', { method: 'POST', raw: '{"nome":"Prova proto","__proto__":{"x":1},"constructor":"y"}' });
+  assert.equal(p.status, 400);
+  assert.equal(p.data.campi.campi_non_ammessi, '__proto__, constructor');
+  assert.equal({}.x, undefined, 'prototipo di Object intatto');
   const j = await admin.req('/api/tipologie', { method: 'POST', raw: '{"nome":' });
   assert.equal(j.status, 400);
   assert.equal(j.data.errore, 'JSON non valido');
