@@ -1,6 +1,7 @@
 'use strict';
 // Portale opere e associati: applicazione Express (capitolo 15).
 // CP1-AUTH: login e logout, sessioni su PostgreSQL, ruoli admin e user.
+// CP1-CRUD: API JSON per tipologie, associati e opere (src/api.js).
 // Pagine EJS con escaping automatico (<%= %>); nessun HTML costruito a mano nel codice.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -9,10 +10,18 @@ const express = require('express');
 const session = require('express-session');
 const { rateLimit } = require('express-rate-limit');
 const { authenticate, findActiveUser, audit } = require('./auth');
+const { createApi } = require('./api');
 const pkg = require('../package.json');
 
 const SESSION_COOKIE = 'portale.sid';
 const SESSION_TTL_MS = 30 * 60 * 1000;
+const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+// Errore verso il client: JSON per le API, pagina EJS per il resto.
+function rispondiErrore(req, res, status, titolo, messaggio) {
+  if (req.path.startsWith('/api/')) return res.status(status).json({ errore: messaggio });
+  return res.status(status).render('errore', { titolo, messaggio });
+}
 
 // Identita' della release: scritta dalla build in release.json; in sviluppo vale package.json.
 function releaseInfo() {
@@ -57,7 +66,7 @@ function createApp(config) {
     limit: config.rateLimitMax || 300,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    handler: (req, res) => res.status(429).render('errore', { titolo: 'Troppe richieste', messaggio: 'Riprova tra un minuto.' }),
+    handler: (req, res) => rispondiErrore(req, res, 429, 'Troppe richieste', 'Riprova tra un minuto.'),
   }));
 
   app.get('/health', async (req, res) => {
@@ -86,17 +95,20 @@ function createApp(config) {
     },
   }));
 
-  // Token CSRF per sessione: creato per la pagina di login e per gli utenti autenticati, controllato su ogni POST.
+  // Token CSRF per sessione: creato per la pagina di login e per gli utenti autenticati, controllato su
+  // ogni richiesta che modifica (POST, PUT, PATCH, DELETE). I form lo inviano nel campo _csrf, le API
+  // nell'header X-CSRF-Token (lo restituisce GET /api/sessione).
   app.use((req, res, next) => {
     if (req.method === 'GET' && !req.session.csrf && (req.path === '/login' || req.session.userId)) {
       req.session.csrf = crypto.randomBytes(24).toString('hex');
     }
     res.locals.csrf = req.session.csrf || '';
-    if (req.method !== 'POST') return next();
-    const sent = Buffer.from(String((req.body && req.body._csrf) || ''));
+    if (!UNSAFE.has(req.method)) return next();
+    const sent = Buffer.from(String(req.get('x-csrf-token') || (req.body && req.body._csrf) || ''));
     const expected = Buffer.from(String(req.session.csrf || ''));
     if (expected.length === 0 || sent.length !== expected.length || !crypto.timingSafeEqual(sent, expected)) {
-      return res.status(403).render('errore', { titolo: 'Richiesta non valida', messaggio: 'Ricarica la pagina e riprova.' });
+      const messaggio = req.path.startsWith('/api/') ? 'token CSRF mancante o non valido' : 'Ricarica la pagina e riprova.';
+      return rispondiErrore(req, res, 403, 'Richiesta non valida', messaggio);
     }
     next();
   });
@@ -107,7 +119,11 @@ function createApp(config) {
     if (!req.session.userId) return next();
     const user = await findActiveUser(pool, req.session.userId);
     if (!user) {
-      return req.session.destroy((e) => (e ? next(e) : res.redirect(303, '/login')));
+      return req.session.destroy((e) => {
+        if (e) return next(e);
+        if (req.path.startsWith('/api/')) return res.status(401).json({ errore: 'autenticazione richiesta' });
+        res.redirect(303, '/login');
+      });
     }
     req.user = user;
     res.locals.user = user;
@@ -167,6 +183,8 @@ function createApp(config) {
       'SELECT username, role, active, created_at FROM users ORDER BY username');
     res.render('admin-utenti', { utenti: rows });
   });
+
+  app.use('/api', createApi(pool));
 
   app.use((req, res) => res.status(404).render('errore', { titolo: 'Non trovata', messaggio: 'La pagina richiesta non esiste.' }));
 
