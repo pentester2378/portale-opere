@@ -46,6 +46,7 @@ const app = createApp({
   trustProxy,
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX || 300),
   loginLimitMax: Number(process.env.LOGIN_LIMIT_MAX || 10),
+  releaseFile: process.env.RELEASE_FILE || undefined,
 });
 
 const server = app.listen(port, host, () => {

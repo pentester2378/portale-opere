@@ -1,0 +1,397 @@
+{
+  "versione": "1.0.0",
+  "applicazione": "portale-opere",
+  "descrizione": "Inventario di metodi, percorsi e ruoli (handoff 23.5). Fonte unica per i test RBAC (tests/integration/rotte.test.mjs) e per lo scope dello scanner DAST. Un test confronta questo file con le rotte registrate nell'applicazione e con openapi.json: ogni rotta nuova va dichiarata qui.",
+  "regole_di_prova": {
+    "profili": "anonimo = sessione ottenuta da GET /login, senza login; user = operatore.demo; admin = admin.demo",
+    "id": "{id} vale un identificativo esistente per i GET e 2147483647 (inesistente) per le richieste che modificano: la prova non cambia i dati",
+    "corpo": "le richieste che modificano partono con token CSRF valido e corpo vuoto, quindi la prova verifica il ruolo e non la logica",
+    "csrf": "ogni richiesta POST, PUT, PATCH o DELETE senza token CSRF riceve 403 per qualunque profilo",
+    "atteso": "codice HTTP; per i redirect anche la destinazione (303 /login)"
+  },
+  "ruoli": {
+    "pubblico": "chiunque",
+    "anonimo": "solo chi non ha fatto login",
+    "autenticato": "admin e user",
+    "admin": "solo admin"
+  },
+  "rotte": [
+    {
+      "metodo": "GET",
+      "percorso": "/health",
+      "funzione": "readiness di applicazione e database",
+      "ruolo": "pubblico",
+      "atteso": {
+        "anonimo": "200",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/version",
+      "funzione": "identita' della release",
+      "ruolo": "pubblico",
+      "atteso": {
+        "anonimo": "200",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/static/app.css",
+      "funzione": "foglio di stile",
+      "ruolo": "pubblico",
+      "atteso": {
+        "anonimo": "200",
+        "user": "200",
+        "admin": "200"
+      },
+      "tipo": "statico"
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/",
+      "funzione": "home",
+      "ruolo": "pubblico",
+      "atteso": {
+        "anonimo": "200",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/login",
+      "funzione": "form di login",
+      "ruolo": "anonimo",
+      "atteso": {
+        "anonimo": "200",
+        "user": "303 /",
+        "admin": "303 /"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/login",
+      "funzione": "autenticazione (prova con credenziali errate)",
+      "ruolo": "anonimo",
+      "atteso": {
+        "anonimo": "401",
+        "user": "401",
+        "admin": "401"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/logout",
+      "funzione": "chiusura della sessione",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "303 /",
+        "admin": "303 /"
+      },
+      "chiude_sessione": true,
+      "dast": "escludi"
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/admin/users",
+      "funzione": "elenco utenti",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "403",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/admin/audit",
+      "funzione": "registro di audit",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "403",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/opere",
+      "funzione": "elenco e ricerca delle opere",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/opere/nuova",
+      "funzione": "form di inserimento",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "403",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/opere",
+      "funzione": "inserimento da form (prova con form vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/opere/{id}",
+      "funzione": "dettaglio dell'opera",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/opere/{id}/modifica",
+      "funzione": "form di modifica",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "403",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/opere/{id}",
+      "funzione": "modifica da form (prova con form vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/opere/{id}/elimina",
+      "funzione": "conferma di eliminazione",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "403",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/opere/{id}/elimina",
+      "funzione": "eliminazione da form",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "303 /login",
+        "user": "403",
+        "admin": "404"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/sessione",
+      "funzione": "utente corrente e token CSRF",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "401",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/openapi.json",
+      "funzione": "contratto OpenAPI",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "401",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/opere",
+      "funzione": "elenco e ricerca",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "401",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/tipologie",
+      "funzione": "elenco tipologie",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "401",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/tipologie/{id}",
+      "funzione": "dettaglio tipologia",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "401",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/api/tipologie",
+      "funzione": "creazione tipologia (prova con corpo vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
+      "metodo": "PUT",
+      "percorso": "/api/tipologie/{id}",
+      "funzione": "sostituzione completa tipologia (prova con corpo vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
+      "metodo": "DELETE",
+      "percorso": "/api/tipologie/{id}",
+      "funzione": "eliminazione tipologia",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "404"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/associati",
+      "funzione": "elenco associati",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "401",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/associati/{id}",
+      "funzione": "dettaglio associato",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "401",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/api/associati",
+      "funzione": "creazione associato (prova con corpo vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
+      "metodo": "PUT",
+      "percorso": "/api/associati/{id}",
+      "funzione": "sostituzione completa associato (prova con corpo vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
+      "metodo": "DELETE",
+      "percorso": "/api/associati/{id}",
+      "funzione": "eliminazione associato",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "404"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/opere/{id}",
+      "funzione": "dettaglio opera",
+      "ruolo": "autenticato",
+      "atteso": {
+        "anonimo": "401",
+        "user": "200",
+        "admin": "200"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/api/opere",
+      "funzione": "creazione opera (prova con corpo vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
+      "metodo": "PUT",
+      "percorso": "/api/opere/{id}",
+      "funzione": "sostituzione completa opera (prova con corpo vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
+      "metodo": "DELETE",
+      "percorso": "/api/opere/{id}",
+      "funzione": "eliminazione opera",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "404"
+      }
+    }
+  ]
+}
