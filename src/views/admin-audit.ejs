@@ -1,0 +1,13 @@
+<%- include('parti/testa', { titolo: 'Audit' }) %>
+<h1>Audit</h1>
+<p>Ultimi 200 eventi, ora UTC. Il registro e' solo in aggiunta: l'applicazione non puo' modificarlo ne' cancellarlo.</p>
+<table>
+  <thead><tr><th>#</th><th>Quando (UTC)</th><th>Utente</th><th>Azione</th><th>Oggetto</th><th>Dettagli</th></tr></thead>
+  <tbody>
+  <% eventi.forEach((e) => { %>
+    <tr><td><%= e.id %></td><td><%= e.quando %></td><td><%= e.username || '-' %></td><td><%= e.action %></td>
+        <td><%= e.entity_type %><%= e.entity_id ? ' ' + e.entity_id : '' %></td><td><%= JSON.stringify(e.details) %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+<%- include('parti/piede') %>

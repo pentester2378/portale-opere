@@ -1,0 +1,34 @@
+<%- include('parti/testa', { titolo: 'Opere' }) %>
+<h1>Opere</h1>
+<form method="get" action="/opere" class="filtri">
+  <label>Titolo <input name="q" value="<%= filtri.q %>" maxlength="60"></label>
+  <label>Tipologia
+    <select name="tipologia_id"><option value="">tutte</option>
+    <% tipologie.forEach((t) => { %><option value="<%= t.id %>"<%= t.id === filtri.tipologiaId ? ' selected' : '' %>><%= t.nome %></option><% }) %>
+    </select></label>
+  <label>Associato
+    <select name="associato_id"><option value="">tutti</option>
+    <% associati.forEach((a) => { %><option value="<%= a.id %>"<%= a.id === filtri.associatoId ? ' selected' : '' %>><%= a.codice_associato %> &middot; <%= a.nome %></option><% }) %>
+    </select></label>
+  <button type="submit">Cerca</button>
+</form>
+<% if (user.role === 'admin') { %><div class="azioni"><a href="/opere/nuova">Nuova opera</a></div><% } %>
+<% if (opere.length === 0) { %>
+<p>Nessuna opera trovata.</p>
+<% } else { %>
+<table>
+  <thead><tr><th>Codice</th><th>Titolo</th><th>Tipologia</th><th>Associato</th><th>Anno</th><th class="num">Diritti maturati (EUR)</th></tr></thead>
+  <tbody>
+  <% opere.forEach((o) => { %>
+    <tr><td><a href="/opere/<%= o.id %>"><%= o.codice_opera %></a></td><td><%= o.titolo %></td><td><%= o.tipologia %></td>
+        <td><%= o.codice_associato %></td><td><%= o.anno %></td><td class="num"><%= o.diritti_maturati %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+<% } %>
+<div class="paginazione">
+  <% const q = encodeURIComponent(filtri.q), t = filtri.tipologiaId || '', a = filtri.associatoId || ''; %>
+  <% if (pagina > 1) { %><a href="/opere?pagina=<%= pagina - 1 %>&amp;q=<%= q %>&amp;tipologia_id=<%= t %>&amp;associato_id=<%= a %>">&larr; Precedenti</a><% } %>
+  <% if (altre) { %><a href="/opere?pagina=<%= pagina + 1 %>&amp;q=<%= q %>&amp;tipologia_id=<%= t %>&amp;associato_id=<%= a %>">Successive &rarr;</a><% } %>
+</div>
+<%- include('parti/piede') %>

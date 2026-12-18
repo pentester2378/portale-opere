@@ -2,6 +2,7 @@
 // Portale opere e associati: applicazione Express (capitolo 15).
 // CP1-AUTH: login e logout, sessioni su PostgreSQL, ruoli admin e user.
 // CP1-CRUD: API JSON per tipologie, associati e opere (src/api.js).
+// CP1-UI: pagine di opere e audit (src/pagine.js).
 // Pagine EJS con escaping automatico (<%= %>); nessun HTML costruito a mano nel codice.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -11,6 +12,7 @@ const session = require('express-session');
 const { rateLimit } = require('express-rate-limit');
 const { authenticate, findActiveUser, audit } = require('./auth');
 const { createApi } = require('./api');
+const { createPagine } = require('./pagine');
 const pkg = require('../package.json');
 
 const SESSION_COOKIE = 'portale.sid';
@@ -184,6 +186,7 @@ function createApp(config) {
     res.render('admin-utenti', { utenti: rows });
   });
 
+  app.use(createPagine(pool, requireRole));
   app.use('/api', createApi(pool));
 
   app.use((req, res) => res.status(404).render('errore', { titolo: 'Non trovata', messaggio: 'La pagina richiesta non esiste.' }));

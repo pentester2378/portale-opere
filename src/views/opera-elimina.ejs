@@ -1,0 +1,9 @@
+<%- include('parti/testa', { titolo: 'Elimina opera' }) %>
+<h1>Eliminare l'opera <%= opera.codice_opera %>?</h1>
+<p><strong><%= opera.titolo %></strong>, <%= opera.tipologia %>, <%= opera.anno %>. L'eliminazione resta registrata nell'audit.</p>
+<form method="post" action="/opere/<%= opera.id %>/elimina" class="azioni">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <button type="submit" class="pericolo">Elimina</button>
+  <a href="/opere/<%= opera.id %>">Annulla</a>
+</form>
+<%- include('parti/piede') %>
