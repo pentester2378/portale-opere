@@ -55,6 +55,26 @@ function valida(schema, body) {
   return valori;
 }
 
+// Validazione parziale per PATCH: solo i campi inviati, con le stesse regole di valida().
+// Corpo vuoto, campi sconosciuti o valori non validi: 400. Nessun valore predefinito, nessun
+// campo obbligatorio; null non e' ammesso (per svuotare la descrizione si invia "").
+function validaParziale(schema, body) {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ErroreValidazione({ corpo: 'atteso un oggetto JSON' });
+  const campi = {};
+  const valori = {};
+  const estranei = Object.keys(body).filter((k) => !Object.hasOwn(schema, k));
+  if (estranei.length > 0) campi.campi_non_ammessi = estranei.slice(0, 20).map((k) => k.slice(0, 64)).join(', ');
+  for (const [k, [regola]] of Object.entries(schema)) {
+    if (body[k] === undefined) continue;
+    const [valore, errore] = regola(body[k]);
+    if (errore) campi[k] = errore;
+    else valori[k] = valore;
+  }
+  if (Object.keys(campi).length === 0 && Object.keys(valori).length === 0) campi.corpo = 'nessun campo da modificare';
+  if (Object.keys(campi).length > 0) throw new ErroreValidazione(campi);
+  return valori;
+}
+
 const oggi = () => new Date().toISOString().slice(0, 10);
 
 const schemi = {
@@ -80,4 +100,4 @@ const schemi = {
 // Identificativo nel percorso (/api/opere/:id): solo cifre, altrimenti la risorsa non esiste.
 const idPercorso = (v) => (/^[1-9][0-9]{0,9}$/.test(v) && Number(v) <= 2147483647 ? Number(v) : null);
 
-module.exports = { valida, schemi, idPercorso, ErroreValidazione };
+module.exports = { valida, validaParziale, schemi, idPercorso, ErroreValidazione };

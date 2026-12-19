@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Portale opere e associati - API",
-    "version": "0.2.0",
-    "description": "API JSON del Portale (CP1-CRUD). Dati sintetici. Autenticazione con il cookie di sessione ottenuto da POST /login; le richieste in scrittura richiedono anche l'header X-CSRF-Token (GET /api/sessione)."
+    "version": "0.3.0",
+    "description": "API JSON del Portale (CP1-CRUD, PATCH dal CP1-TEST). Dati sintetici. Autenticazione con il cookie di sessione ottenuto da POST /login; le richieste in scrittura richiedono anche l'header X-CSRF-Token (GET /api/sessione)."
   },
   "servers": [
     {
@@ -231,6 +231,90 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/TipologiaInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aggiornata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tipologia"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dati non validi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non autenticato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Ruolo non autorizzato o token CSRF mancante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Non trovata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflitto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "tipologie"
+        ],
+        "summary": "Modifica solo i campi inviati (solo admin)",
+        "security": [
+          {
+            "sessione": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TipologiaPatch"
               }
             }
           }
@@ -541,6 +625,90 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AssociatoInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aggiornata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Associato"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dati non validi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non autenticato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Ruolo non autorizzato o token CSRF mancante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Non trovata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflitto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "associati"
+        ],
+        "summary": "Modifica solo i campi inviati (solo admin)",
+        "security": [
+          {
+            "sessione": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssociatoPatch"
               }
             }
           }
@@ -975,6 +1143,90 @@
           }
         }
       },
+      "patch": {
+        "tags": [
+          "opere"
+        ],
+        "summary": "Modifica solo i campi inviati (solo admin)",
+        "security": [
+          {
+            "sessione": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperaPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aggiornata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Opera"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dati non validi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non autenticato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Ruolo non autorizzato o token CSRF mancante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Non trovata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflitto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errore"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "opere"
@@ -1260,6 +1512,96 @@
             "$ref": "#/components/schemas/OperaInput"
           }
         ]
+      },
+      "TipologiaPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "nome": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60,
+            "example": "Musica"
+          }
+        },
+        "minProperties": 1,
+        "description": "Solo i campi da cambiare (almeno uno); gli altri restano invariati. null non ammesso."
+      },
+      "AssociatoPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "codice_associato": {
+            "type": "string",
+            "pattern": "^ASS-[0-9]{6}$",
+            "example": "ASS-000104"
+          },
+          "nome": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "example": "Associato Quattro"
+          },
+          "email": {
+            "type": "string",
+            "example": "associato.quattro@example.org"
+          },
+          "data_iscrizione": {
+            "type": "string",
+            "format": "date",
+            "example": "2024-05-01"
+          },
+          "attivo": {
+            "type": "boolean"
+          }
+        },
+        "minProperties": 1,
+        "description": "Solo i campi da cambiare (almeno uno); gli altri restano invariati. null non ammesso."
+      },
+      "OperaPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "codice_opera": {
+            "type": "string",
+            "pattern": "^OPR-[0-9]{6}$",
+            "example": "OPR-000205"
+          },
+          "titolo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "example": "Sonata sintetica"
+          },
+          "descrizione": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "tipologia_id": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 1
+          },
+          "associato_id": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 1
+          },
+          "anno": {
+            "type": "integer",
+            "minimum": 1800,
+            "maximum": 2100,
+            "example": 2025
+          },
+          "diritti_maturati": {
+            "type": "string",
+            "pattern": "^[0-9]{1,10}(\\.[0-9]{1,2})?$",
+            "example": "125.50",
+            "description": "importo in euro come testo decimale"
+          }
+        },
+        "minProperties": 1,
+        "description": "Solo i campi da cambiare (almeno uno); gli altri restano invariati. null non ammesso."
       }
     }
   }

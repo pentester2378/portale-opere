@@ -110,6 +110,24 @@ async function aggiorna(pool, tipo, id, valori, actorId) {
   });
 }
 
+// PATCH: aggiorna solo le colonne presenti in valori (gia' validati). I nomi delle colonne
+// vengono dalla lista fissa della risorsa, mai dal client.
+async function aggiornaParziale(pool, tipo, id, valori, actorId) {
+  const r = RISORSE[tipo];
+  const cols = r.colonne.filter((c) => Object.hasOwn(valori, c));
+  if (cols.length === 0) throw new Error('nessuna colonna da aggiornare');
+  return inTransazione(pool, async (client) => {
+    const set = cols.map((c, i) => `${c} = $${i + 1}`).join(', ');
+    const extra = tipo === 'opera' ? ', updated_at = now()' : '';
+    const { rowCount } = await client.query(
+      `UPDATE ${r.tabella} SET ${set}${extra} WHERE id = $${cols.length + 1}`,
+      [...cols.map((c) => valori[c]), id]);
+    if (rowCount === 0) return false;
+    await audit(client, actorId, 'update', tipo, id, { campi: cols, parziale: true });
+    return true;
+  });
+}
+
 async function elimina(pool, tipo, id, actorId) {
   const r = RISORSE[tipo];
   return inTransazione(pool, async (client) => {
@@ -120,4 +138,4 @@ async function elimina(pool, tipo, id, actorId) {
   });
 }
 
-module.exports = { elenca, leggi, cercaOpere, crea, aggiorna, elimina, RISORSE };
+module.exports = { elenca, leggi, cercaOpere, crea, aggiorna, aggiornaParziale, elimina, RISORSE };

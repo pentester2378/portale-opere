@@ -1,5 +1,5 @@
 {
-  "versione": "1.0.0",
+  "versione": "1.1.0",
   "applicazione": "portale-opere",
   "descrizione": "Inventario di metodi, percorsi e ruoli (handoff 23.5). Fonte unica per i test RBAC (tests/integration/rotte.test.mjs) e per lo scope dello scanner DAST. Un test confronta questo file con le rotte registrate nell'applicazione e con openapi.json: ogni rotta nuova va dichiarata qui.",
   "regole_di_prova": {
@@ -284,6 +284,17 @@
       }
     },
     {
+      "metodo": "PATCH",
+      "percorso": "/api/tipologie/{id}",
+      "funzione": "modifica parziale tipologia (prova con corpo vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
       "metodo": "DELETE",
       "percorso": "/api/tipologie/{id}",
       "funzione": "eliminazione tipologia",
@@ -339,6 +350,17 @@
       }
     },
     {
+      "metodo": "PATCH",
+      "percorso": "/api/associati/{id}",
+      "funzione": "modifica parziale associato (prova con corpo vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
       "metodo": "DELETE",
       "percorso": "/api/associati/{id}",
       "funzione": "eliminazione associato",
@@ -375,6 +397,17 @@
       "metodo": "PUT",
       "percorso": "/api/opere/{id}",
       "funzione": "sostituzione completa opera (prova con corpo vuoto)",
+      "ruolo": "admin",
+      "atteso": {
+        "anonimo": "401",
+        "user": "403",
+        "admin": "400"
+      }
+    },
+    {
+      "metodo": "PATCH",
+      "percorso": "/api/opere/{id}",
+      "funzione": "modifica parziale opera (prova con corpo vuoto)",
       "ruolo": "admin",
       "atteso": {
         "anonimo": "401",
