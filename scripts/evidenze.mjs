@@ -81,8 +81,9 @@ export function creaPacchetto({ sarifDir, resultFile, policyFile, outDir, contes
   fs.writeFileSync(path.join(outDir, 'sast-result.json'), resultBuf);
   for (const tool of policy.required_tools ?? []) {
     const src = path.join(sarifDir, `sarif-${tool}`);
-    if (!fs.existsSync(src)) continue; // la verifica registrera' l'assenza come ERROR
-    for (const f of fs.readdirSync(src).filter((x) => x.endsWith('.sarif'))) {
+    let nomi = [];
+    try { nomi = fs.readdirSync(src); } catch { continue; } // la verifica registrera' l'assenza come ERROR
+    for (const f of nomi.filter((x) => x.endsWith('.sarif'))) {
       const dest = path.join(outDir, 'sarif', `sarif-${tool}`);
       fs.mkdirSync(dest, { recursive: true });
       fs.copyFileSync(path.join(src, f), path.join(dest, f));
@@ -144,10 +145,11 @@ export function controllaManifest(m) {
 // in CI, oppure quella letta dall'API di GitHub nel controller). policyBuf: policy protetta.
 export function verificaPacchetto(dir, { atteso = {}, policyBuf } = {}) {
   const errori = [];
-  const file = path.join(dir, MANIFEST);
-  if (!fs.existsSync(file)) return { esito: 'ERROR', errori: ['pacchetto delle evidenze assente o senza manifest'] };
+  let testo;
+  try { testo = fs.readFileSync(path.join(dir, MANIFEST), 'utf8'); }
+  catch { return { esito: 'ERROR', errori: ['pacchetto delle evidenze assente o senza manifest'] }; }
   let m;
-  try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return { esito: 'ERROR', errori: [`manifest illeggibile (${e.message})`] }; }
+  try { m = JSON.parse(testo); } catch (e) { return { esito: 'ERROR', errori: [`manifest illeggibile (${e.message})`] }; }
   errori.push(...controllaManifest(m));
   if (errori.length) return { esito: 'ERROR', errori, manifest: m };
 
@@ -160,12 +162,19 @@ export function verificaPacchetto(dir, { atteso = {}, policyBuf } = {}) {
   const dichiarati = new Map(m.files.map((f) => [f.path, f]));
   for (const p of presenti) if (!dichiarati.has(p)) errori.push(`file non dichiarato nel manifest: ${p.slice(0, 120)}`);
   for (const [p, f] of dichiarati) {
-    const full = path.join(dir, p);
-    if (!fs.existsSync(full)) { errori.push(`file dichiarato ma assente: ${p}`); continue; }
-    const st = fs.statSync(full);
-    if (st.size > MAX_FILE) { errori.push(`file troppo grande: ${p}`); continue; }
-    const buf = fs.readFileSync(full);
-    if (buf.length !== f.bytes || sha256(buf) !== f.sha256) errori.push(`hash o dimensione diversi dal manifest: ${p}`);
+    // Un solo descrittore per controllo e lettura: niente finestra tra le due operazioni
+    // (CodeQL js/file-system-race); O_NOFOLLOW rifiuta i collegamenti simbolici.
+    let fd;
+    try { fd = fs.openSync(path.join(dir, p), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); }
+    catch { errori.push(`file dichiarato ma assente o non leggibile: ${p}`); continue; }
+    try {
+      const st = fs.fstatSync(fd);
+      if (!st.isFile() || st.size > MAX_FILE) { errori.push(`file non regolare o troppo grande: ${p}`); continue; }
+      const buf = fs.readFileSync(fd);
+      if (buf.length !== f.bytes || sha256(buf) !== f.sha256) errori.push(`hash o dimensione diversi dal manifest: ${p}`);
+    } finally {
+      fs.closeSync(fd);
+    }
   }
 
   if (policyBuf) {
