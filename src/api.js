@@ -5,7 +5,7 @@
 const path = require('node:path');
 const express = require('express');
 const archivio = require('./archivio');
-const { valida, schemi, idPercorso, ErroreValidazione } = require('./validazione');
+const { valida, validaParziale, schemi, idPercorso, ErroreValidazione } = require('./validazione');
 
 const OPENAPI = path.join(__dirname, '..', 'openapi.json');
 
@@ -85,6 +85,16 @@ function createApi(pool) {
       if (!id) return res.status(404).json({ errore: 'risorsa non trovata' });
       const valori = valida(schemi[tipo], req.body);
       if (!await archivio.aggiorna(pool, tipo, id, valori, req.user.id)) {
+        return res.status(404).json({ errore: 'risorsa non trovata' });
+      }
+      res.json(await archivio.leggi(pool, tipo, id));
+    });
+    // PATCH: oggetto JSON con i soli campi da cambiare (application/json), stesse regole del PUT.
+    api.patch(`/${percorso}/:id`, scrittura, async (req, res) => {
+      const id = idPercorso(req.params.id);
+      if (!id) return res.status(404).json({ errore: 'risorsa non trovata' });
+      const valori = validaParziale(schemi[tipo], req.body);
+      if (!await archivio.aggiornaParziale(pool, tipo, id, valori, req.user.id)) {
         return res.status(404).json({ errore: 'risorsa non trovata' });
       }
       res.json(await archivio.leggi(pool, tipo, id));
