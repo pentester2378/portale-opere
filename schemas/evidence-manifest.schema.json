@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/evidence-manifest.schema.json",
+  "title": "Manifest del pacchetto delle evidenze SAST",
+  "description": "Scritto da scripts/evidenze.mjs (crea) nel job technical-security-gate; verificato da evidence-integrity in CI e dal controller su dast-zap-01. Versione 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "repository",
+    "workflow_ref",
+    "event",
+    "ref",
+    "evaluated_sha",
+    "head_sha",
+    "pull_request",
+    "run_id",
+    "run_attempt",
+    "policy_version",
+    "policy_sha256",
+    "technical_verdict",
+    "technical_score",
+    "created_at",
+    "files"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "workflow_ref": {
+      "type": "string",
+      "description": "<repository>/.github/workflows/ci-security.yml@<ref>"
+    },
+    "event": {
+      "enum": [
+        "pull_request",
+        "push",
+        "workflow_dispatch"
+      ]
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^refs/"
+    },
+    "evaluated_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "commit analizzato (GITHUB_SHA: per una PR e' il commit di merge di prova)"
+    },
+    "head_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "ultimo commit della PR, su cui si attaccano i check"
+    },
+    "pull_request": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[0-9]{1,20}$"
+    },
+    "run_attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "policy_version": {
+      "type": "integer"
+    },
+    "policy_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "technical_verdict": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "ERROR"
+      ]
+    },
+    "technical_score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20971520
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  }
+}

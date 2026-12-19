@@ -165,9 +165,52 @@ jobs:
           name: sast-result
           path: sast-result.json
           retention-days: 30
+      # Pacchetto delle evidenze (CP1-ENFORCE): SARIF, risultato e manifest con identita' della run
+      # e sha256 di ogni file. Caricato anche con esito FAIL: il controller ne ha bisogno per i ticket.
+      - name: Pacchetto delle evidenze
+        if: ${{ always() }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+        run: node scripts/evidenze.mjs crea --sarif-dir sarif --result sast-result.json --policy .security/sast-policy.json --out evidence
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: security-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
       - name: Esito del gate
         env:
           VERDICT: ${{ steps.score.outputs.verdict }}
         run: |
           echo "Esito: ${VERDICT:-assente}"
           test "$VERDICT" = "PASS"
+
+  # Integrita' delle evidenze (CP1-ENFORCE, handoff 6.2): obbligatorio e mai derogabile.
+  # Non dipende dall'esito del gate: un FAIL con evidenze integre e' PASS qui. Pacchetto assente,
+  # alterato o di un'altra run: ERROR. Gira sul codice della PR, quindi il controller su
+  # dast-zap-01 ripete la verifica con il proprio codice prima del release-policy-gate.
+  evidence-integrity:
+    name: evidence-integrity
+    needs: [technical-security-gate]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scarico del pacchetto
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: security-evidence
+          path: evidence
+      - name: Verifica del pacchetto
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+        run: node scripts/evidenze.mjs verifica --dir evidence --policy .security/sast-policy.json
