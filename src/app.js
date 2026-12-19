@@ -25,19 +25,26 @@ function rispondiErrore(req, res, status, titolo, messaggio) {
   return res.status(status).render('errore', { titolo, messaggio });
 }
 
-// Identita' della release: scritta dalla build in release.json; in sviluppo vale package.json.
-function releaseInfo() {
-  const file = path.join(__dirname, '..', 'release.json');
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  return { version: pkg.version, commit: 'sviluppo' };
+// Identita' della release (APP09): file JSON scritto dalla build, indicato da config.releaseFile
+// (predefinito release.json nella radice). Senza file vale package.json con commit "sviluppo".
+// Un file presente ma non valido blocca l'avvio: meglio fermarsi che dichiarare un'identita' falsa.
+const RELEASE_FILE = path.join(__dirname, '..', 'release.json');
+function releaseInfo(file = RELEASE_FILE) {
+  if (!fs.existsSync(file)) return { version: pkg.version, commit: 'sviluppo' };
+  const info = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (typeof info.version !== 'string' || typeof info.commit !== 'string') {
+    throw new Error(`identita' della release non valida in ${file}: servono version e commit`);
+  }
+  return info;
 }
 
 // config: pool (pg.Pool dell'utente applicativo), sessionStore, sessionSecret,
 // cookieDomain (vuoto = solo l'host corrente), trustProxy (proxy HTTPS davanti all'app),
-// rateLimitMax (richieste al minuto per IP), loginLimitMax (tentativi falliti in 15 minuti per IP).
+// rateLimitMax (richieste al minuto per IP), loginLimitMax (tentativi falliti in 15 minuti per IP),
+// releaseFile (identita' della release, vedi releaseInfo).
 function createApp(config) {
   const { pool } = config;
-  const release = releaseInfo();
+  const release = releaseInfo(config.releaseFile);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy || false);
