@@ -48,7 +48,12 @@ tra le attivita' successive. Capitolo 15.7 del manuale, passo 15g.
 Gate e CI: sezione 5.
 
 ## 5. Commit, PR e CI
-Compilato dopo la CI della PR.
+| Elemento | Valore |
+|---|---|
+| Branch | `feat/patch` da `main` `d956cda` |
+| PR | #16 |
+| Commit | `e16e03b` (codice e test), commit di questo rapporto |
+| CI su `e16e03b` | `ci-security` run 50473076900: gate **PASS 94** (CRITICAL 0, HIGH 0, MEDIUM 1, LOW 1, gli stessi di `main`); `functional-tests` run 50473076896: **49/49** su Node 24 e PostgreSQL 17 |
 
 ## 6. Problemi
 Nessuno.
