@@ -1,0 +1,108 @@
+# DAST della demo (scenario S2): ZAP nel runner di GitHub Actions contro un'istanza temporanea
+# dell'app (PostgreSQL di servizio, migration, dati sintetici), distrutta a fine job.
+# Solo per la demo: il percorso dell'handoff resta ZAP su dast-zap-01 contro TEST (CP3).
+# Nessun runner self-hosted, nessun webhook in ingresso, nessun segreto del repository:
+# password e sessione sono generate nel job e mascherate.
+name: dast-demo
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dast-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dast-gate:
+    name: dast-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: portale_ci
+      PGUSER_MIGRATE: portale_migrate
+      PGUSER_APP: portale_app
+      ZAP_TARGET: http://127.0.0.1:3000
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Dipendenze dal lockfile
+        run: npm ci
+      - name: Password temporanee e segreto di sessione
+        run: |
+          for v in PGPASSWORD_MIGRATE PGPASSWORD_APP SEED_PASSWORD_ADMIN SEED_PASSWORD_USER SESSION_SECRET; do
+            p=$(openssl rand -hex 24)
+            echo "::add-mask::$p"
+            echo "$v=$p" >> "$GITHUB_ENV"
+          done
+      - name: Database con dati sintetici
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -q -v ON_ERROR_STOP=1 -v db=portale_ci -f database/bootstrap.sql
+          npm run db:migrate
+          npm run db:seed
+      - name: Avvio dell'app
+        env:
+          TRUST_PROXY: "1"
+          RATE_LIMIT_MAX: "100000"
+          LOGIN_LIMIT_MAX: "100000"
+        run: |
+          nohup node src/server.js > app.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS "$ZAP_TARGET/health" > /dev/null; then echo "app pronta"; exit 0; fi
+            sleep 1
+          done
+          cat app.log
+          exit 1
+      - name: Sessione autenticata per ZAP
+        run: node scripts/dast/sessione.mjs
+      - name: Scansione ZAP
+        run: |
+          mkdir -p zap && chmod 0777 zap
+          cp dast/zap-plan.yaml openapi.json zap/
+          docker pull "$ZAP_IMAGE"
+          echo "Immagine ZAP: $(docker image inspect --format '{{index .RepoDigests 0}}' "$ZAP_IMAGE")"
+          set +e
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \
+            -e ZAP_TARGET -e ZAP_SID -e ZAP_CSRF \
+            "$ZAP_IMAGE" zap.sh -cmd -autorun /zap/wrk/zap-plan.yaml
+          echo "ZAP terminato con codice $?"
+      - name: Gate DAST
+        run: node scripts/dast-gate.mjs --report zap/zap-report.json --policy .security/dast-policy.json --out dast-result.json
+      - name: Log dell'app in caso di errore
+        if: ${{ failure() }}
+        run: tail -n 50 app.log || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: dast-evidence
+          path: |
+            dast-result.json
+            zap/zap-report.json
+            zap/zap-report.html
+          if-no-files-found: warn
+          retention-days: 30
