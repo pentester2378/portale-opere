@@ -60,7 +60,13 @@ Il workflow parte solo da `main` (`workflow_run` e `issue_comment` usano la vers
 predefinito): la prova reale avviene dopo il merge, con la PR dimostrativa dello scenario S1.
 
 ## 5. Commit, PR e CI
-Compilato dopo la CI della PR.
+| Elemento | Valore |
+|---|---|
+| Branch | `feat/policy-gate` da `main` `5cecffd` |
+| PR | #18 |
+| Commit | `34e0be6` (controller simulato), `1ea3622` (correzione dei riscontri), commit di questo rapporto |
+| CI su `34e0be6` | `ci-security` run 50625132916: gate **FAIL 69** (HIGH 1, MEDIUM 2, LOW 1; sezione 6) |
+| CI su `1ea3622` | `ci-security` run 50625473377: gate **PASS 94** (MEDIUM 1, LOW 1, gli stessi di `main`), `evidence-integrity` PASS; `functional-tests` run 50625473373: **61/61** |
 
 ## 6. Problemi
 - Prima CI (commit `34e0be6`): gate **FAIL 69**, due riscontri nel codice nuovo.
