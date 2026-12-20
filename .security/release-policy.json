@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "descrizione": "Regole del release-policy-gate (controller simulato in GitHub Actions, CP1-ENFORCE). Il controller vero su dast-zap-01 usera' lo stesso file.",
+  "approvatore": "pentester2378-approver",
+  "giorni_massimi_eccezione": 90,
+  "lunghezza_minima_giustificazione": 20,
+  "strumenti_non_derogabili": ["gitleaks"],
+  "etichetta_ticket": "sast-ticket",
+  "etichetta_rischio_accettato": "rischio-accettato",
+  "nome_check": "release-policy-gate",
+  "workflow_evidenze": ".github/workflows/ci-security.yml"
+}
