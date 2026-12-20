@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "descrizione": "Gate DAST (demo in GitHub Actions, scenario S2). Stessa forma del gate SAST (ADR-013): S = 100 - 20H - 5M - 1L sui tipi di alert ZAP (pluginid), esclusi Informational e falsi positivi (confidence 0). PASS se S > soglia e nessun High.",
+  "threshold": 90,
+  "pesi": { "High": 20, "Medium": 5, "Low": 1, "Informational": 0 },
+  "blocca_su": ["High"]
+}

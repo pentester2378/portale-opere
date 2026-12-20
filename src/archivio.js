@@ -73,13 +73,18 @@ const ORDINAMENTI_OPERE = Object.freeze({
   anno: 'o.anno, o.codice_opera',
 });
 
-async function cercaOpere(pool, { q, tipologiaId, associatoId, limite, scarto, ordina }) {
+async function cercaOpere(pool, { q, codice, tipologiaId, associatoId, limite, scarto, ordina }) {
   const r = RISORSE.opera;
   const condizioni = [];
   const parametri = [];
   if (q) {
     parametri.push(`%${q.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`);
     condizioni.push(`lower(o.titolo) LIKE $${parametri.length} ESCAPE '\\'`);
+  }
+  if (codice) {
+    // Ricerca per codice: funzione del database (migration 003).
+    parametri.push(codice);
+    condizioni.push(`o.id IN (SELECT cerca_opere($${parametri.length}))`);
   }
   if (tipologiaId) { parametri.push(tipologiaId); condizioni.push(`o.tipologia_id = $${parametri.length}`); }
   if (associatoId) { parametri.push(associatoId); condizioni.push(`o.associato_id = $${parametri.length}`); }
