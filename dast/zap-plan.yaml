@@ -51,6 +51,7 @@ jobs:
   # responseCode: controllo che la sessione autenticata funzioni (altrimenti 303 o 401).
   - type: requestor
     requests:
+      - url: http://127.0.0.1:3999/eco
       - url: ${ZAP_TARGET}/opere
         responseCode: 200
       - url: ${ZAP_TARGET}/opere?q=notturno

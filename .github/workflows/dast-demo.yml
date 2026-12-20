@@ -85,6 +85,16 @@ jobs:
           echo "::add-mask::$sid"
           echo "::add-mask::$csrf"
           { echo "ZAP_SID=$sid"; echo "ZAP_CSRF=$csrf"; } >> "$GITHUB_ENV"
+      - name: Eco delle intestazioni (diagnostica temporanea)
+        run: |
+          nohup node -e '
+            require("http").createServer((q, r) => {
+              const c = q.headers.cookie ?? "";
+              console.log(JSON.stringify({ url: q.url, nomi: Object.keys(q.headers),
+                cookie_portale: c.includes("portale.sid="), cookie_len: c.length,
+                csrf_len: (q.headers["x-csrf-token"] ?? "").length, proto: q.headers["x-forwarded-proto"] ?? null }));
+              r.end("ok");
+            }).listen(3999, "127.0.0.1");' > eco.log 2>&1 &
       - name: Scansione ZAP
         run: |
           mkdir -p zap && chmod 0777 zap
@@ -106,9 +116,11 @@ jobs:
             }' || echo "report non leggibile"
       - name: Gate DAST
         run: node scripts/dast-gate.mjs --report zap/zap-report.json --policy .security/dast-policy.json --out dast-result.json
-      - name: Log dell'app
+      - name: Log dell'app e dell'eco
         if: ${{ always() }}
-        run: tail -n 40 app.log || true
+        run: |
+          tail -n 40 app.log || true
+          cat eco.log || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
