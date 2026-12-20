@@ -1,10 +1,9 @@
 // Sessione autenticata per ZAP (demo DAST): login come admin sintetico sull'app avviata nel
-// runner, poi cookie di sessione e token CSRF in GITHUB_ENV (mascherati nei log).
+// runner. Stampa su stdout una riga "<cookie> <csrf>", che il workflow cattura, maschera e
+// passa a ZAP: lo script non scrive file con dati ricevuti dalla rete (CodeQL js/http-to-file-access).
 // ZAP li aggiunge a ogni richiesta con il job replacer del piano (dast/zap-plan.yaml).
 // L'app emette il cookie solo dietro HTTPS: la richiesta si presenta come un proxy TLS
 // (X-Forwarded-Proto), come fara' Nginx su TEST.
-import fs from 'node:fs';
-
 const BASE = process.env.ZAP_TARGET || 'http://127.0.0.1:3000';
 const UTENTE = 'admin.demo';
 const PASSWORD = process.env.SEED_PASSWORD_ADMIN;
@@ -29,7 +28,8 @@ if (r.status !== 303) throw new Error(`login non riuscito: HTTP ${r.status}`);
 const s = await richiesta('/api/sessione');
 if (s.status !== 200) throw new Error(`sessione non valida: HTTP ${s.status}`);
 const { csrf, username, ruolo } = JSON.parse(s.testo);
-console.log(`::add-mask::${sid}`);
-console.log(`::add-mask::${csrf}`);
-fs.appendFileSync(process.env.GITHUB_ENV, `ZAP_SID=${sid}\nZAP_CSRF=${csrf}\n`);
-console.log(`Sessione per ZAP pronta: ${username} (${ruolo})`);
+// Formati attesi: identificativo firmato di express-session e token esadecimale di 48 caratteri.
+if (!/^[A-Za-z0-9%._-]{20,200}$/.test(sid) || !/^[0-9a-f]{48}$/.test(csrf)) throw new Error('cookie o token CSRF in formato inatteso');
+if (username !== UTENTE || ruolo !== 'admin') throw new Error(`sessione inattesa: ${username} (${ruolo})`);
+process.stdout.write(`${sid} ${csrf}\n`);
+console.error(`Sessione per ZAP pronta: ${username} (${ruolo})`);

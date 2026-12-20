@@ -43,7 +43,8 @@ jobs:
       PGUSER_MIGRATE: portale_migrate
       PGUSER_APP: portale_app
       ZAP_TARGET: http://127.0.0.1:3000
-      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable
+      # ZAP stable fissato per digest (letto dalla prima run).
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,13 +80,16 @@ jobs:
           cat app.log
           exit 1
       - name: Sessione autenticata per ZAP
-        run: node scripts/dast/sessione.mjs
+        run: |
+          read -r sid csrf < <(node scripts/dast/sessione.mjs)
+          echo "::add-mask::$sid"
+          echo "::add-mask::$csrf"
+          { echo "ZAP_SID=$sid"; echo "ZAP_CSRF=$csrf"; } >> "$GITHUB_ENV"
       - name: Scansione ZAP
         run: |
           mkdir -p zap && chmod 0777 zap
           cp dast/zap-plan.yaml openapi.json zap/
           docker pull "$ZAP_IMAGE"
-          echo "Immagine ZAP: $(docker image inspect --format '{{index .RepoDigests 0}}' "$ZAP_IMAGE")"
           set +e
           docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \
             -e ZAP_TARGET -e ZAP_SID -e ZAP_CSRF \
