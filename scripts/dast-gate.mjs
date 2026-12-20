@@ -16,10 +16,12 @@ const RISCHI = ['Informational', 'Low', 'Medium', 'High'];
 export function valutaReport(report, policy) {
   const tipi = new Map();
   const informativi = new Set();
+  const falsiPositivi = new Set();
   for (const site of report?.site ?? []) {
     for (const a of site.alerts ?? []) {
       const rischio = RISCHI[Number(a.riskcode)];
       if (rischio === 'Informational') informativi.add(String(a.alert ?? a.name).slice(0, 80));
+      if (String(a.confidence) === '0') falsiPositivi.add(`${a.pluginid} ${String(a.alert ?? a.name).slice(0, 80)}`);
       if (!rischio || rischio === 'Informational' || String(a.confidence) === '0') continue;
       const istanze = (a.instances ?? []).map((i) => ({ metodo: i.method, uri: i.uri, parametro: i.param ?? '' }));
       const prec = tipi.get(a.pluginid);
@@ -38,7 +40,7 @@ export function valutaReport(report, policy) {
   const score = Math.max(0, 100 - Object.entries(conteggi).reduce((s, [k, n]) => s + n * (policy.pesi[k] ?? 0), 0));
   const bloccanti = riscontri.filter((r) => policy.blocca_su.includes(r.rischio));
   const verdict = score > policy.threshold && bloccanti.length === 0 ? 'PASS' : 'FAIL';
-  return { verdict, score, threshold: policy.threshold, counts: conteggi, findings: riscontri, informativi: [...informativi].sort() };
+  return { verdict, score, threshold: policy.threshold, counts: conteggi, findings: riscontri, informativi: [...informativi].sort(), falsi_positivi: [...falsiPositivi].sort() };
 }
 
 function arg(nome, predefinito) {
@@ -70,6 +72,7 @@ function main() {
       righe.push(`| ${f.rischio} | ${cella(f.nome)} | ${f.pluginid} | ${f.cwe} | ${es ? cella(`${es.metodo} ${es.uri} ${es.parametro}`) : ''} |`);
     }
   }
+  if (result.falsi_positivi?.length) righe.push('', `Falsi positivi dichiarati nel piano (non contano): ${result.falsi_positivi.join('; ')}`);
   if (result.informativi?.length) righe.push('', `Alert informativi (non contano): ${result.informativi.join('; ')}`);
   for (const e of result.errors ?? []) righe.push(`- ERROR: ${e}`);
   console.log(righe.join('\n'));
