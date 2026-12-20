@@ -197,7 +197,7 @@ test('evidenze alterate o di un\'altra run: ERROR e check rosso, anche con eccez
   esito = await valuta({ ctx: ctxDi(altra), dir: pacchetto(run, []), repo: REPO, api: g.api, policy, sastPolicyBuf, nomeEvento: 'workflow_run', evento: {}, adesso: ADESSO });
   assert.equal(esito.decisione.esito, 'ERROR');
   // Pacchetto assente.
-  esito = await valuta({ ctx: ctxDi(altra), dir: path.join(os.tmpdir(), 'non-esiste'), repo: REPO, api: g.api, policy, sastPolicyBuf, nomeEvento: 'workflow_run', evento: {}, adesso: ADESSO });
+  esito = await valuta({ ctx: ctxDi(altra), dir: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rpg-')), 'assente'), repo: REPO, api: g.api, policy, sastPolicyBuf, nomeEvento: 'workflow_run', evento: {}, adesso: ADESSO });
   assert.equal(esito.decisione.esito, 'ERROR');
 });
 

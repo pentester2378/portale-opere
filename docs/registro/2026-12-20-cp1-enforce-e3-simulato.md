@@ -63,7 +63,12 @@ predefinito): la prova reale avviene dopo il merge, con la PR dimostrativa dello
 Compilato dopo la CI della PR.
 
 ## 6. Problemi
-Nessuno finora.
+- Prima CI (commit `34e0be6`): gate **FAIL 69**, due riscontri nel codice nuovo.
+  - HIGH CodeQL `js/insecure-temporary-file` su `scripts/evidenze.mjs:168`: il flusso partiva
+    da un test che passava alla verifica un percorso fisso in `os.tmpdir()`. Correzione nel test:
+    cartella creata con `fs.mkdtempSync`.
+  - MEDIUM Semgrep `detect-non-literal-regexp` su `scripts/policy-gate.mjs:34`: espressione
+    regolare costruita a runtime. Correzione: ricerca con `indexOf`, senza `RegExp`.
 
 ## 7. Scelte non richieste, da confermare
 - Ticket come GitHub Issue (simulazione del Jira mock), con il JSON incorporato e allegato.

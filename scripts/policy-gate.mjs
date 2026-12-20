@@ -30,10 +30,16 @@ export function riscontri(result) {
 export function incorpora(marca, oggetto) {
   return `<!-- ${marca}\n${JSON.stringify(oggetto).replace(/--/g, '\\u002d\\u002d')}\n-->`;
 }
+// Ricerca a posizioni fisse, senza espressioni regolari costruite a runtime
+// (Semgrep detect-non-literal-regexp).
 export function estrai(marca, testo) {
-  const m = String(testo ?? '').match(new RegExp(`<!-- ${marca}\\n([\\s\\S]*?)\\n-->`));
-  if (!m) return null;
-  try { return JSON.parse(m[1]); } catch { return null; }
+  const t = String(testo ?? '');
+  const inizio = t.indexOf(`<!-- ${marca}\n`);
+  if (inizio < 0) return null;
+  const da = inizio + marca.length + 6;
+  const fine = t.indexOf('\n-->', da);
+  if (fine < 0) return null;
+  try { return JSON.parse(t.slice(da, fine)); } catch { return null; }
 }
 
 // Comando dell'approvatore in un commento del ticket:
