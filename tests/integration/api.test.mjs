@@ -175,6 +175,12 @@ test('ricerca per codice dell\'opera', async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(r.data.map((o) => o.codice_opera), ['OPR-000201']);
   assert.deepEqual((await user.req('/api/opere?codice=OPR-999999')).data, []);
+  // Il codice e' un valore, non SQL: le condizioni iniettate non cambiano il risultato.
+  for (const v of ["OPR-000201' AND '1'='1", "x' OR '1'='1", "'"]) {
+    const r = await user.req(`/api/opere?codice=${encodeURIComponent(v)}`);
+    assert.equal(r.status, 200, v);
+    assert.deepEqual(r.data, [], v);
+  }
 });
 
 test('ricerca: i caratteri speciali sono testo, non SQL', async () => {
