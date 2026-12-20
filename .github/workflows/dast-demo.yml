@@ -95,11 +95,20 @@ jobs:
             -e ZAP_TARGET -e ZAP_SID -e ZAP_CSRF \
             "$ZAP_IMAGE" zap.sh -cmd -autorun /zap/wrk/zap-plan.yaml
           echo "ZAP terminato con codice $?"
+      - name: Riepilogo del report ZAP
+        if: ${{ always() }}
+        run: |
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("zap/zap-report.json", "utf8"));
+            for (const s of r.site ?? []) {
+              console.log(`sito ${s["@name"]}: ${s.alerts.length} tipi di alert`);
+              for (const a of s.alerts) console.log(`  rischio ${a.riskcode} conf ${a.confidence} ${a.pluginid} ${a.alert} (${a.count})`);
+            }' || echo "report non leggibile"
       - name: Gate DAST
         run: node scripts/dast-gate.mjs --report zap/zap-report.json --policy .security/dast-policy.json --out dast-result.json
-      - name: Log dell'app in caso di errore
-        if: ${{ failure() }}
-        run: tail -n 50 app.log || true
+      - name: Log dell'app
+        if: ${{ always() }}
+        run: tail -n 40 app.log || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:

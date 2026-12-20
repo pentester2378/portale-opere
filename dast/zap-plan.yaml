@@ -48,14 +48,23 @@ jobs:
       context: portale
 
   # Pagine e parametri con valori realistici (dati sintetici), come punto di partenza.
+  # responseCode: controllo che la sessione autenticata funzioni (altrimenti 303 o 401).
   - type: requestor
     requests:
       - url: ${ZAP_TARGET}/opere
+        responseCode: 200
       - url: ${ZAP_TARGET}/opere?q=notturno
+        responseCode: 200
       - url: ${ZAP_TARGET}/opere?q=notturno&ordina=titolo
+        responseCode: 200
       - url: ${ZAP_TARGET}/api/opere?q=notturno
+        responseCode: 200
       - url: ${ZAP_TARGET}/api/opere?codice=OPR-000201
+        responseCode: 200
       - url: ${ZAP_TARGET}/opere?codice=OPR-000201
+        responseCode: 200
+      - url: ${ZAP_TARGET}/admin/audit
+        responseCode: 200
 
   - type: spider
     parameters:
