@@ -104,6 +104,13 @@ test('elenco ordinato per titolo o per anno', async () => {
   assert.equal(perAnno.status, 200);
   assert.ok(codici(perTitolo.text).length > 0);
   assert.notDeepEqual(codici(perTitolo.text), codici(perAnno.text), 'ordini diversi');
+  // Valori fuori elenco: ordinamento predefinito, nessun errore e nessun SQL eseguito.
+  const predefinito = codici((await user.req('/opere')).text);
+  for (const v of ['titolo desc', 'titolo,(select 1/0)', '(case when 1=1 then titolo else anno::text end)', '__proto__', 'constructor']) {
+    const r = await user.req(`/opere?ordina=${encodeURIComponent(v)}`);
+    assert.equal(r.status, 200, v);
+    assert.deepEqual(codici(r.text), predefinito, v);
+  }
 });
 
 test('admin: crea, modifica ed elimina dai form, con audit', async () => {

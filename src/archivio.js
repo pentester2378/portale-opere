@@ -66,6 +66,13 @@ async function leggi(pool, tipo, id) {
 
 // Ricerca delle opere: testo nel titolo (LIKE con i caratteri jolly dell'utente neutralizzati),
 // filtri per tipologia e associato, paginazione limitata.
+const ORDINAMENTI_OPERE = Object.freeze({
+  __proto__: null,
+  codice: 'o.codice_opera',
+  titolo: 'o.titolo, o.codice_opera',
+  anno: 'o.anno, o.codice_opera',
+});
+
 async function cercaOpere(pool, { q, tipologiaId, associatoId, limite, scarto, ordina }) {
   const r = RISORSE.opera;
   const condizioni = [];
@@ -78,8 +85,9 @@ async function cercaOpere(pool, { q, tipologiaId, associatoId, limite, scarto, o
   if (associatoId) { parametri.push(associatoId); condizioni.push(`o.associato_id = $${parametri.length}`); }
   const where = condizioni.length ? `WHERE ${condizioni.join(' AND ')}` : '';
   parametri.push(limite, scarto);
-  // Ordinamento scelto dall'utente (titolo, anno, ...); predefinito: codice dell'opera.
-  const ordine = ordina ? `o.${ordina}` : r.ordine;
+  // Ordinamento scelto dall'utente: solo colonne di un elenco fisso, mai il testo ricevuto.
+  // Valore sconosciuto: ordinamento predefinito (codice dell'opera).
+  const ordine = ORDINAMENTI_OPERE[ordina] ?? r.ordine;
   const sql = `${r.select} ${where} ORDER BY ${ordine} LIMIT $${parametri.length - 1} OFFSET $${parametri.length}`;
   return (await pool.query(sql, parametri)).rows;
 }
