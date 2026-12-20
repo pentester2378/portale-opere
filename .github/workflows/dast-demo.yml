@@ -1,0 +1,127 @@
+# DAST della demo (scenario S2): ZAP nel runner di GitHub Actions contro un'istanza temporanea
+# dell'app (PostgreSQL di servizio, migration, dati sintetici), distrutta a fine job.
+# Solo per la demo: il percorso dell'handoff resta ZAP su dast-zap-01 contro TEST (CP3).
+# Nessun runner self-hosted, nessun webhook in ingresso, nessun segreto del repository:
+# password e sessione sono generate nel job e mascherate.
+name: dast-demo
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dast-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dast-gate:
+    name: dast-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: portale_ci
+      PGUSER_MIGRATE: portale_migrate
+      PGUSER_APP: portale_app
+      ZAP_TARGET: http://127.0.0.1:3000
+      # ZAP stable fissato per digest (letto dalla prima run).
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Dipendenze dal lockfile
+        run: npm ci
+      - name: Password temporanee e segreto di sessione
+        run: |
+          for v in PGPASSWORD_MIGRATE PGPASSWORD_APP SEED_PASSWORD_ADMIN SEED_PASSWORD_USER SESSION_SECRET; do
+            p=$(openssl rand -hex 24)
+            echo "::add-mask::$p"
+            echo "$v=$p" >> "$GITHUB_ENV"
+          done
+      - name: Database con dati sintetici
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -q -v ON_ERROR_STOP=1 -v db=portale_ci -f database/bootstrap.sql
+          npm run db:migrate
+          npm run db:seed
+      - name: Avvio dell'app
+        env:
+          TRUST_PROXY: "1"
+          RATE_LIMIT_MAX: "100000"
+          LOGIN_LIMIT_MAX: "100000"
+        run: |
+          nohup node src/server.js > app.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS "$ZAP_TARGET/health" > /dev/null; then echo "app pronta"; exit 0; fi
+            sleep 1
+          done
+          cat app.log
+          exit 1
+      - name: Sessione autenticata per ZAP
+        run: |
+          read -r sid csrf < <(node scripts/dast/sessione.mjs)
+          echo "::add-mask::$sid"
+          echo "::add-mask::$csrf"
+          { echo "ZAP_SID=$sid"; echo "ZAP_CSRF=$csrf"; } >> "$GITHUB_ENV"
+      - name: Scansione ZAP
+        run: |
+          mkdir -p zap && chmod 0777 zap
+          cp openapi.json zap/
+          # ZAP non sostituisce le variabili d'ambiente nelle regole del replacer: il piano con
+          # cookie e token si genera qui, solo sul runner (mai nel repository o negli artefatti).
+          node -e '
+            const fs = require("fs");
+            const t = fs.readFileSync("dast/zap-plan.yaml", "utf8");
+            fs.writeFileSync("zap/zap-plan.yaml", t.replaceAll("${ZAP_SID}", process.env.ZAP_SID).replaceAll("${ZAP_CSRF}", process.env.ZAP_CSRF));'
+          docker pull "$ZAP_IMAGE"
+          set +e
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \
+            -e ZAP_TARGET -e ZAP_SID -e ZAP_CSRF \
+            "$ZAP_IMAGE" zap.sh -cmd -autorun /zap/wrk/zap-plan.yaml
+          echo "ZAP terminato con codice $?"
+      - name: Riepilogo del report ZAP
+        if: ${{ always() }}
+        run: |
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("zap/zap-report.json", "utf8"));
+            for (const s of r.site ?? []) {
+              console.log(`sito ${s["@name"]}: ${s.alerts.length} tipi di alert`);
+              for (const a of s.alerts) console.log(`  rischio ${a.riskcode} conf ${a.confidence} ${a.pluginid} ${a.alert} (${a.count})`);
+            }' || echo "report non leggibile"
+      - name: Gate DAST
+        run: node scripts/dast-gate.mjs --report zap/zap-report.json --policy .security/dast-policy.json --out dast-result.json
+      - name: Log dell'app
+        if: ${{ always() }}
+        run: tail -n 40 app.log || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: dast-evidence
+          path: |
+            dast-result.json
+            zap/zap-report.json
+            zap/zap-report.html
+          if-no-files-found: warn
+          retention-days: 30

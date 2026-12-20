@@ -1,0 +1,131 @@
+# Piano ZAP Automation Framework per la demo DAST (scenario S2), eseguito nel runner di
+# GitHub Actions contro un'istanza temporanea dell'app con dati sintetici.
+# Scope: le rotte di dast/inventario-rotte.json e openapi.json; esclusi /login e /logout,
+# che chiuderebbero o rinnoverebbero la sessione dello scanner.
+# Autenticazione: cookie di sessione e token CSRF dell'admin sintetico, aggiunti a ogni
+# richiesta dal replacer. ${ZAP_SID} e ${ZAP_CSRF} sono sostituiti dal workflow sul runner
+# (ZAP non lo fa nelle regole del replacer); i valori non entrano mai nel repository.
+env:
+  contexts:
+    - name: portale
+      urls:
+        - ${ZAP_TARGET}
+      includePaths:
+        - ${ZAP_TARGET}/.*
+      excludePaths:
+        - ${ZAP_TARGET}/login.*
+        - ${ZAP_TARGET}/logout.*
+        - ${ZAP_TARGET}/static/.*
+  parameters:
+    failOnError: true
+    # Un avviso (per esempio la sessione che non vale: 303 o 401) ferma il piano: senza report
+    # il gate da' ERROR, mai un PASS su una scansione non autenticata.
+    failOnWarning: true
+    progressToStdout: true
+
+jobs:
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: cookie di sessione dell'admin sintetico
+        matchType: req_header
+        matchString: Cookie
+        matchRegex: false
+        replacementString: portale.sid=${ZAP_SID}
+      - description: token CSRF della sessione
+        matchType: req_header
+        matchString: X-CSRF-Token
+        matchRegex: false
+        replacementString: ${ZAP_CSRF}
+      - description: l'app e' dietro un proxy TLS
+        matchType: req_header
+        matchString: X-Forwarded-Proto
+        matchRegex: false
+        replacementString: https
+
+  # Falsi positivi dichiarati (da confermare dall'approvatore nel percorso completo):
+  # - regola 6 Path Traversal sui campi di tipologie, associati e opere: i valori vanno solo nel
+  #   database, nessun dato della richiesta arriva al file system (src/: solo percorsi fissi).
+  #   ZAP confronta risposte che ripetono il valore salvato e lo scambia per un file letto.
+  - type: alertFilter
+    alertFilters:
+      - ruleId: 6
+        newRisk: False Positive
+        url: .*/api/(tipologie|associati|opere)(/.*)?
+        urlRegex: true
+
+  - type: openapi
+    parameters:
+      apiFile: /zap/wrk/openapi.json
+      targetUrl: ${ZAP_TARGET}
+      context: portale
+
+  # Pagine e parametri con valori realistici (dati sintetici), come punto di partenza.
+  # responseCode: controllo che la sessione autenticata funzioni (altrimenti 303 o 401).
+  - type: requestor
+    requests:
+      - url: ${ZAP_TARGET}/opere
+        responseCode: 200
+      - url: ${ZAP_TARGET}/opere?q=notturno
+        responseCode: 200
+      - url: ${ZAP_TARGET}/opere?q=notturno&ordina=titolo
+        responseCode: 200
+      - url: ${ZAP_TARGET}/api/opere?q=notturno
+        responseCode: 200
+      - url: ${ZAP_TARGET}/api/opere?codice=OPR-000201
+        responseCode: 200
+      - url: ${ZAP_TARGET}/opere?codice=OPR-000201
+        responseCode: 200
+      - url: ${ZAP_TARGET}/admin/audit
+        responseCode: 200
+
+  - type: spider
+    parameters:
+      context: portale
+      maxDuration: 2
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  - type: activeScan
+    parameters:
+      context: portale
+      maxRuleDurationInMins: 4
+      maxScanDurationInMins: 20
+      threadPerHost: 4
+    policyDefinition:
+      defaultStrength: medium
+      defaultThreshold: "off"
+      rules:
+        - id: 40018   # SQL Injection
+          strength: high
+          threshold: low
+        - id: 40022   # SQL Injection - PostgreSQL (time based)
+          strength: high
+          threshold: low
+        - id: 40012   # Cross Site Scripting (Reflected)
+          threshold: medium
+        - id: 40014   # Cross Site Scripting (Persistent)
+          threshold: medium
+        - id: 40016   # Cross Site Scripting (Persistent) - Prime
+          threshold: medium
+        - id: 40017   # Cross Site Scripting (Persistent) - Spider
+          threshold: medium
+        - id: 6       # Path Traversal
+          threshold: medium
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap-report
+    risks: [high, medium, low, info]
+    confidences: [high, medium, low, falsepositive]
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: zap-report
