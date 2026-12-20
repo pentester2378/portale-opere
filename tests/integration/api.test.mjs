@@ -170,6 +170,13 @@ test('conflitti e risorse inesistenti', async () => {
   assert.equal((await user.req('/api/opere?tipologia_id=1%20OR%201=1')).status, 400);
 });
 
+test('ricerca per codice dell\'opera', async () => {
+  const r = await user.req('/api/opere?codice=OPR-000201');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.map((o) => o.codice_opera), ['OPR-000201']);
+  assert.deepEqual((await user.req('/api/opere?codice=OPR-999999')).data, []);
+});
+
 test('ricerca: i caratteri speciali sono testo, non SQL', async () => {
   const tutte = (await user.req('/api/opere?limit=200')).data.length;
   for (const q of ["' OR '1'='1", "%' OR 1=1 --", '%', '_', "x'; DROP TABLE opere; --"]) {

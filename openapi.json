@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Portale opere e associati - API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "API JSON del Portale (CP1-CRUD, PATCH dal CP1-TEST). Dati sintetici. Autenticazione con il cookie di sessione ottenuto da POST /login; le richieste in scrittura richiedono anche l'header X-CSRF-Token (GET /api/sessione)."
   },
   "servers": [
@@ -894,6 +894,16 @@
               "maxLength": 60
             },
             "description": "testo cercato nel titolo"
+          },
+          {
+            "name": "codice",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "example": "OPR-000201"
+            },
+            "description": "codice dell'opera (corrispondenza esatta)"
           },
           {
             "name": "tipologia_id",

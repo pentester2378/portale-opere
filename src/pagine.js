@@ -47,7 +47,8 @@ function createPagine(pool, requireRole) {
     const associatoId = typeof req.query.associato_id === 'string' ? idPercorso(req.query.associato_id) : null;
     const pagina = typeof req.query.pagina === 'string' && /^[1-9][0-9]{0,3}$/.test(req.query.pagina) ? Number(req.query.pagina) : 1;
     const ordina = testo(req.query.ordina);
-    const righe = await archivio.cercaOpere(pool, { q, tipologiaId, associatoId, ordina, limite: PER_PAGINA + 1, scarto: (pagina - 1) * PER_PAGINA });
+    const codice = testo(req.query.codice);
+    const righe = await archivio.cercaOpere(pool, { q, codice, tipologiaId, associatoId, ordina, limite: PER_PAGINA + 1, scarto: (pagina - 1) * PER_PAGINA });
     res.render('opere-elenco', {
       opere: righe.slice(0, PER_PAGINA),
       altre: righe.length > PER_PAGINA,
