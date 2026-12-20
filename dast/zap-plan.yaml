@@ -18,7 +18,9 @@ env:
         - ${ZAP_TARGET}/static/.*
   parameters:
     failOnError: true
-    failOnWarning: false
+    # Un avviso (per esempio la sessione che non vale: 303 o 401) ferma il piano: senza report
+    # il gate da' ERROR, mai un PASS su una scansione non autenticata.
+    failOnWarning: true
     progressToStdout: true
 
 jobs:
@@ -41,6 +43,17 @@ jobs:
         matchString: X-Forwarded-Proto
         matchRegex: false
         replacementString: https
+
+  # Falsi positivi dichiarati (da confermare dall'approvatore nel percorso completo):
+  # - regola 6 Path Traversal sui campi di tipologie, associati e opere: i valori vanno solo nel
+  #   database, nessun dato della richiesta arriva al file system (src/: solo percorsi fissi).
+  #   ZAP confronta risposte che ripetono il valore salvato e lo scambia per un file letto.
+  - type: alertFilter
+    alertFilters:
+      - ruleId: 6
+        newRisk: False Positive
+        url: .*/api/(tipologie|associati|opere)(/.*)?
+        urlRegex: true
 
   - type: openapi
     parameters:

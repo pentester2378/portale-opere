@@ -29,6 +29,7 @@ test('DAST: tipi contati una volta, rischio massimo, falsi positivi esclusi', ()
   const r = valutaReport(report(alert('10202', '1', '2', 'u1'), alert('10202', '2', '2', 'u2'), alert('40012', '3', '0')), policy);
   assert.deepEqual(r.counts, { High: 0, Medium: 1, Low: 0 });
   assert.equal(r.findings[0].istanze.length, 2);
+  assert.deepEqual(r.falsi_positivi, ['40012 alert 40012']);
   assert.equal(r.verdict, 'PASS');
   assert.equal(r.score, 95);
   const molti = valutaReport(report(alert('1', '2'), alert('2', '2')), policy);
