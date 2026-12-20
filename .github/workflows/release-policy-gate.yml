@@ -1,0 +1,72 @@
+# release-policy-gate: controller simulato (CP1-ENFORCE, handoff 6.2).
+# Parte alla fine di ci-security (workflow_run) e quando qualcuno commenta un ticket SAST
+# (issue_comment). Gira sempre con il codice e la policy di main: non fa checkout della PR e
+# tratta l'artefatto delle evidenze come dato da verificare, mai come codice.
+# Scrive il check "release-policy-gate" sull'ultimo commit della PR: e' il required check che
+# blocca o consente il merge. Limite della simulazione: il check e' firmato dall'app GitHub
+# Actions; il controller vero su dast-zap-01 usera' una GitHub App dedicata (blocco E4).
+name: release-policy-gate
+
+on:
+  workflow_run:
+    workflows: [ci-security]
+    types: [completed]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: release-policy-gate-${{ github.event.workflow_run.head_sha || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  controller-simulato:
+    name: controller-simulato
+    if: >-
+      github.event_name == 'workflow_run' ||
+      (github.event.issue.pull_request == null &&
+       contains(github.event.issue.labels.*.name, 'sast-ticket') &&
+       startsWith(github.event.comment.body, '/accetto-rischio'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run da valutare
+        id: run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release-policy-gate.mjs trova
+      - name: Scarico delle evidenze della run
+        if: ${{ steps.run.outputs.procedi == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: security-evidence
+          path: evidence
+          run-id: ${{ steps.run.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Valutazione, ticket e check
+        if: ${{ steps.run.outputs.procedi == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.run.outputs.run_id }}
+          HEAD_SHA: ${{ steps.run.outputs.head_sha }}
+          PR: ${{ steps.run.outputs.pr }}
+          FORK: ${{ steps.run.outputs.fork }}
+        run: node scripts/release-policy-gate.mjs valuta --dir evidence
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.run.outputs.procedi == 'true' && always() }}
+        with:
+          name: sast-ticket
+          path: ticket.json
+          if-no-files-found: ignore
+          retention-days: 30
