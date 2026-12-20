@@ -88,7 +88,13 @@ jobs:
       - name: Scansione ZAP
         run: |
           mkdir -p zap && chmod 0777 zap
-          cp dast/zap-plan.yaml openapi.json zap/
+          cp openapi.json zap/
+          # ZAP non sostituisce le variabili d'ambiente nelle regole del replacer: il piano con
+          # cookie e token si genera qui, solo sul runner (mai nel repository o negli artefatti).
+          node -e '
+            const fs = require("fs");
+            const t = fs.readFileSync("dast/zap-plan.yaml", "utf8");
+            fs.writeFileSync("zap/zap-plan.yaml", t.replaceAll("${ZAP_SID}", process.env.ZAP_SID).replaceAll("${ZAP_CSRF}", process.env.ZAP_CSRF));'
           docker pull "$ZAP_IMAGE"
           set +e
           docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \

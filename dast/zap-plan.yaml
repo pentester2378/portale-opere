@@ -3,7 +3,8 @@
 # Scope: le rotte di dast/inventario-rotte.json e openapi.json; esclusi /login e /logout,
 # che chiuderebbero o rinnoverebbero la sessione dello scanner.
 # Autenticazione: cookie di sessione e token CSRF dell'admin sintetico, aggiunti a ogni
-# richiesta dal replacer (valori da ambiente, mai nel repository).
+# richiesta dal replacer. ${ZAP_SID} e ${ZAP_CSRF} sono sostituiti dal workflow sul runner
+# (ZAP non lo fa nelle regole del replacer); i valori non entrano mai nel repository.
 env:
   contexts:
     - name: portale
