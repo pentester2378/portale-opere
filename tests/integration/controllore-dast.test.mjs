@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
-import { richiesteInAttesa, rigaEsito, verificaApp, verificaDati, generaPiano, esegui1 } from '../../scripts/dast/controllore.mjs';
+import { richiesteInAttesa, verificaApp, verificaDati, generaPiano, esegui1, leggiAmbiente } from '../../scripts/dast/controllore.mjs';
+import { rigaEsito } from '../../scripts/dast/esito.mjs';
 import { leggiEsito } from '../../scripts/rilascio.mjs';
 
 const policy = JSON.parse(fs.readFileSync(new URL('../../.security/rilascio-policy.json', import.meta.url), 'utf8'));
@@ -47,7 +48,7 @@ test('app: versione, commit, salute e limite delle richieste', async () => {
 });
 
 test('dati: una scansione precedente non ripristinata da ERROR', async () => {
-  const p = JSON.parse(profilo);
+  const p = { dati_iniziali: { percorso: '/api/tipologie', totale: 4 } };
   await conApp({ '/api/tipologie': [200, [1, 2, 3, 4]] }, (b) => verificaDati(b, p, { sid: 'x' }));
   for (const r of [[200, [1, 2, 3, 4, 5]], [401, {}], [200, {}]]) {
     await conApp({ '/api/tipologie': r }, (b) => assert.rejects(verificaDati(b, p, { sid: 'x' }), (e) => e.motivo === 'dati-da-ripristinare'));
@@ -88,4 +89,12 @@ test('ciclo: server non ammesso, profilo non valido e scansione interrotta non a
   assert.equal(await prova(profilo.replace('https:', 'http:'), ['srvdebian-test']), 'ERROR profilo-non-valido');
   assert.equal(await prova('non json', ['srvdebian-test']), 'ERROR errore-interno');
   assert.equal(await prova(profilo, ['srvdebian-test'], { ...RICHIESTA, interrotta: true }), 'ERROR scansione-interrotta');
+});
+
+test('ambiente: valori obbligatori, server ammessi e credenziali per nome', () => {
+  const env = { DAST_REPOSITORY: 'x/y', DAST_SERVER_AMMESSI: 'a, b', DAST_ARCHIVIO: '/tmp', DAST_ZAP: '/zap.sh', DAST_GITHUB_TOKEN: 'prova', DAST_CREDENZIALE_ZAP_TEST: 'prova' };
+  const c = leggiAmbiente(env);
+  assert.deepEqual(c.server_ammessi, ['a', 'b']);
+  assert.equal(c.password['zap-test'], 'prova');
+  assert.throws(() => leggiAmbiente({ ...env, DAST_GITHUB_TOKEN: '' }), /DAST_GITHUB_TOKEN/);
 });

@@ -1,6 +1,9 @@
 // Controllore DAST di dast-zap-01 (ADR-022). Un ciclo per esecuzione, avviato da un timer.
 //
-//   node scripts/dast/controllore.mjs --config /etc/devsecops/dast.json
+//   node scripts/dast/controllore.mjs
+//
+// Configurazione e segreti arrivano dall'ambiente (infra/dast-zap-01/dast.env.esempio): li legge
+// systemd da file di root, il controllore non apre file di credenziali.
 //
 // Legge da GitHub le richieste di DAST (deployment dell'ambiente test), solo in uscita (ADR-002).
 // Per ognuna: profilo da main, server ammesso in locale, versione e salute dell'app, login,
@@ -11,8 +14,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { clientGithub } from '../release-policy-gate.mjs';
-import { lineaVersione, validaProfilo } from '../rilascio.mjs';
-import { valutaReport } from '../dast-gate.mjs';
+import { lineaVersione, validaProfilo, leggiEsito } from '../rilascio.mjs';
 
 const RADICE = fileURLToPath(new URL('../../', import.meta.url));
 const FINALI = ['success', 'failure', 'error', 'inactive'];
@@ -40,20 +42,6 @@ export async function richiesteInAttesa({ api, repo, policy, adesso = Date.now()
   return pronte;
 }
 
-export function rigaEsito(r, commit) {
-  const { High = 0, Medium = 0, Low = 0 } = r.counts;
-  let riga = `${r.verdict} ${r.score} H${High} M${Medium} L${Low} c=${commit.slice(0, 7)}`;
-  let primo = true;
-  for (const f of r.findings) {
-    const param = f.istanze.map((i) => i.parametro).find(Boolean) ?? '';
-    const voce = `${primo ? ' a=' : ','}${f.pluginid}:${/^[\w.-]{1,30}$/.test(param) ? param : ''}`;
-    if (riga.length + voce.length > 140) break;
-    riga += voce;
-    primo = false;
-  }
-  return riga;
-}
-
 async function leggiApp(base, percorso) {
   let res;
   try { res = await fetch(base + percorso, { redirect: 'manual', signal: AbortSignal.timeout(15000) }); } catch (e) {
@@ -77,11 +65,12 @@ export async function verificaApp(base, { versione, commit }) {
   if (limite < LIMITE_RICHIESTE_MINIMO) throw new ErroreDast('limite-richieste-basso', `RATE_LIMIT_MAX ${limite}`);
 }
 
-function esegui(comando, argomenti, { env, registro, minuti, uscita = false }) {
+function esegui(comando, argomenti, { env, registro, minuti, uscita = false, ingresso = null }) {
   return new Promise((ok, ko) => {
     const log = registro ? fs.openSync(registro, 'a', 0o600) : 'ignore';
-    const p = spawn(comando, argomenti, { env, stdio: ['ignore', uscita ? 'pipe' : log, log], timeout: minuti * 60000, killSignal: 'SIGKILL' });
+    const p = spawn(comando, argomenti, { env, stdio: [ingresso === null ? 'ignore' : 'pipe', uscita ? 'pipe' : log, log], timeout: minuti * 60000, killSignal: 'SIGKILL' });
     let testo = '';
+    if (ingresso !== null) p.stdin.end(ingresso);
     p.stdout?.on('data', (b) => { testo += b; });
     const chiudi = () => { if (registro) fs.closeSync(log); };
     p.on('error', (e) => { chiudi(); ko(e); });
@@ -116,10 +105,14 @@ export async function verificaDati(base, profilo, { sid }) {
 
 // Il registro di ZAP riporta le regole del replacer: cookie e token vanno tolti.
 function oscura(file, valori) {
-  if (!fs.existsSync(file)) return;
-  let t = fs.readFileSync(file, 'utf8');
-  for (const v of valori) t = t.replaceAll(v, '[oscurato]');
-  fs.writeFileSync(file, t, { mode: 0o600 });
+  let fd;
+  try { fd = fs.openSync(file, 'r+'); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  try {
+    let t = fs.readFileSync(fd, 'utf8');
+    for (const v of valori) t = t.replaceAll(v, '[oscurato]');
+    fs.ftruncateSync(fd, 0);
+    fs.writeSync(fd, t, 0);
+  } finally { fs.closeSync(fd); }
 }
 
 export function generaPiano(modello, valori) {
@@ -143,10 +136,7 @@ export async function scansionaConZap({ config, base, sessione, openapi, cartell
       registro: path.join(cartella, 'zap.log'), minuti: config.minuti_scansione });
     // Con failOnWarning ZAP esce con un codice diverso da 0 se il piano si e' fermato.
     if (codice !== 0) throw new ErroreDast('scansione-non-completata', `codice ${codice}`);
-    return JSON.parse(fs.readFileSync(path.join(lavoro, 'zap-report.json'), 'utf8'));
-  } catch (e) {
-    if (e instanceof ErroreDast) throw e;
-    throw new ErroreDast('report-assente', e.message);
+    return path.join(lavoro, 'zap-report.json');
   } finally {
     // Cookie e token stanno nel piano e nella sessione di ZAP: si cancellano sempre.
     fs.rmSync(piano, { force: true });
@@ -155,6 +145,19 @@ export async function scansionaConZap({ config, base, sessione, openapi, cartell
       oscura(f, [sessione.sid, sessione.csrf]);
     }
   }
+}
+
+async function riduciReport({ report, cartella, commit, base, policy }) {
+  const r = await esegui(process.execPath, [path.join(RADICE, 'scripts/dast/esito.mjs'), report, path.join(cartella, 'esito.json'), commit, base],
+    { env: { PATH: process.env.PATH }, registro: path.join(cartella, 'esito.log'), minuti: 1, uscita: true, ingresso: JSON.stringify(policy) });
+  if (r.codice === 3) throw new ErroreDast('server-assente-nel-report');
+  if (r.codice !== 0) throw new ErroreDast('report-non-leggibile');
+  const riga = r.testo.trimEnd();
+  const state = riga.startsWith('PASS ') ? 'success' : 'failure';
+  // Stesse regole di GitHub: una riga che GitHub rifiuterebbe non parte.
+  const letto = leggiEsito({ state, description: riga }, { commit, policy });
+  if (letto.esito === 'ERROR') throw new ErroreDast(letto.motivo);
+  return { riga, state, esito: letto.esito };
 }
 
 async function contenuto(api, repo, file, ref) {
@@ -180,7 +183,8 @@ export async function esegui1({ api, config, policy, richiesta, scansiona = scan
     stampa(`server ${url.host}: versione e salute verificate`);
     const cartella = path.join(config.archivio, `${id}-${versione}`);
     fs.mkdirSync(cartella, { recursive: true, mode: 0o700 });
-    const password = fs.readFileSync(path.join(config.credenziali, profilo.autenticazione.credenziale), 'utf8').trim();
+    const password = config.password[profilo.autenticazione.credenziale];
+    if (!password) throw new ErroreDast('credenziale-assente');
     const sessione = await accedi(base, { password, registro: path.join(cartella, 'accesso.log') });
     stampa(`accesso riuscito come ${profilo.autenticazione.utente}`);
     await verificaDati(base, profilo, sessione);
@@ -189,13 +193,10 @@ export async function esegui1({ api, config, policy, richiesta, scansiona = scan
     // La scansione vale solo se versione e sessione sono rimaste le stesse fino alla fine.
     await verificaApp(base, richiesta);
     if (!await sessioneValida(base, profilo, sessione)) throw new ErroreDast('sessione-persa');
-    if (!(report.site ?? []).some((s) => s['@name'] === base)) throw new ErroreDast('server-assente-nel-report');
-    const r = valutaReport(report, { threshold: policy.soglia, pesi: policy.pesi, blocca_su: ['High'] });
-    fs.writeFileSync(path.join(cartella, 'esito.json'), JSON.stringify({ richiesta, ...r }, null, 2) + '\n', { mode: 0o600 });
-    const riga = rigaEsito(r, commit);
-    await stato(r.verdict === 'PASS' ? 'success' : 'failure', riga);
-    stampa(`esito: ${riga}`);
-    return r.verdict;
+    const r = await riduciReport({ report, cartella, commit, base, policy });
+    await stato(r.state, r.riga);
+    stampa(`esito: ${r.riga}`);
+    return r.esito;
   } catch (e) {
     const motivo = e instanceof ErroreDast ? e.motivo : 'errore-interno';
     stampa(`esito: ERROR ${motivo}${e.message === motivo ? '' : ` (${e.message})`}`);
@@ -204,10 +205,19 @@ export async function esegui1({ api, config, policy, richiesta, scansiona = scan
   }
 }
 
+export function leggiAmbiente(env) {
+  const serve = (n) => { if (!env[n]) throw new Error(`configurazione mancante: ${n}`); return env[n]; };
+  // Credenziale "zap-test" del profilo: variabile DAST_CREDENZIALE_ZAP_TEST.
+  const password = Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith('DAST_CREDENZIALE_'))
+    .map(([k, v]) => [k.slice('DAST_CREDENZIALE_'.length).toLowerCase().replaceAll('_', '-'), v]));
+  return { repository: serve('DAST_REPOSITORY'), server_ammessi: serve('DAST_SERVER_AMMESSI').split(',').map((s) => s.trim()),
+    archivio: serve('DAST_ARCHIVIO'), zap: serve('DAST_ZAP'), minuti_scansione: Number(env.DAST_MINUTI_SCANSIONE || 45),
+    token: serve('DAST_GITHUB_TOKEN'), api_github: env.DAST_API_GITHUB || undefined, password };
+}
+
 async function main() {
-  const i = process.argv.indexOf('--config');
-  const config = { minuti_scansione: 45, ...JSON.parse(fs.readFileSync(i > 0 ? process.argv[i + 1] : '/etc/devsecops/dast.json', 'utf8')) };
-  const api = clientGithub(fs.readFileSync(path.join(config.credenziali, 'github-token'), 'utf8').trim(), config.api_github);
+  const config = leggiAmbiente(process.env);
+  const api = clientGithub(config.token, config.api_github);
   const policy = JSON.parse(await contenuto(api, config.repository, '.security/rilascio-policy.json', 'main'));
   const richieste = await richiesteInAttesa({ api, repo: config.repository, policy });
   if (!richieste.length) console.log('nessuna richiesta in attesa');

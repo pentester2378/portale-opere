@@ -11,7 +11,10 @@ User=zapsvc
 Group=zapsvc
 WorkingDirectory=/opt/devsecops/portale-opere
 Environment=NODE_EXTRA_CA_CERTS=/etc/devsecops/ca-lab.pem
-ExecStart=/usr/bin/node scripts/dast/controllore.mjs --config /etc/devsecops/dast.json
+# File di root, 0400: il servizio riceve i valori, non puo' leggere i file.
+EnvironmentFile=/etc/devsecops/dast.env
+EnvironmentFile=/etc/devsecops/dast-segreti.env
+ExecStart=/usr/bin/node scripts/dast/controllore.mjs
 TimeoutStartSec=55min
 UMask=0077
 StateDirectory=devsecops/dast
