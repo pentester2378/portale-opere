@@ -1,0 +1,123 @@
+# release: crea il pacchetto installabile di una versione (ADR-008, ADR-022).
+# Si avvia a mano da main. Tre job separati: solo l'ultimo puo' scrivere, e non esegue codice
+# del commit impacchettato.
+name: release
+run-name: Release ${{ inputs.versione }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      versione:
+        description: "X.Y.Z da main, X.Y.Z-demo da demo/blind-sqli"
+        required: true
+        type: string
+      riferimento:
+        description: "main, demo/blind-sqli o SHA del commit"
+        required: true
+        default: main
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ inputs.versione }}
+  cancel-in-progress: false
+
+jobs:
+  controlla:
+    name: controlla
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      commit: ${{ steps.prepara.outputs.commit }}
+      tag: ${{ steps.prepara.outputs.tag }}
+      prerelease: ${{ steps.prepara.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Versione, ramo, SAST e test del commit
+        id: prepara
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSIONE: ${{ inputs.versione }}
+          RIFERIMENTO: ${{ inputs.riferimento }}
+        run: node scripts/rilascio.mjs prepara
+
+  costruisci:
+    name: costruisci
+    needs: controlla
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      COMMIT: ${{ needs.controlla.outputs.commit }}
+      VERSIONE: ${{ inputs.versione }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.controlla.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Dipendenze di esercizio dal lockfile, senza script
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Identita' e pacchetto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          jq -n --arg v "$VERSIONE" --arg c "$COMMIT" '{version: $v, commit: $c}' > release.json
+          mkdir pacchetto
+          f="portale-opere-${VERSIONE}.tar.gz"
+          # Contenuto dichiarato: applicazione, database e dipendenze. Ordine e date fissi.
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git log -1 --format=%ct)" \
+            -cf - release.json package.json package-lock.json openapi.json src database node_modules | gzip -n > "pacchetto/$f"
+          cd pacchetto
+          sha256sum "$f" > "$f.sha256"
+          jq -n --arg v "$VERSIONE" --arg c "$COMMIT" --arg f "$f" --arg s "$(cut -d' ' -f1 "$f.sha256")" \
+            --arg r "$GITHUB_RUN_ID" '{schema: 1, version: $v, commit: $c, file: $f, sha256: $s, run_id: $r}' > manifest.json
+          cat manifest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pacchetto
+          path: pacchetto
+          if-no-files-found: error
+          retention-days: 7
+
+  pubblica:
+    name: pubblica
+    needs: [controlla, costruisci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pacchetto
+          path: pacchetto
+      - name: Verifica e release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ needs.controlla.outputs.commit }}
+          TAG: ${{ needs.controlla.outputs.tag }}
+          PRERELEASE: ${{ needs.controlla.outputs.prerelease }}
+          VERSIONE: ${{ inputs.versione }}
+        run: |
+          set -euo pipefail
+          cd pacchetto
+          f="portale-opere-${VERSIONE}.tar.gz"
+          sha256sum -c "$f.sha256"
+          note="Commit ${COMMIT}. SAST e test superati."
+          opzioni=()
+          if [ "$PRERELEASE" = "true" ]; then
+            opzioni+=(--prerelease --latest=false)
+            note="${note} Versione dimostrativa: solo su TEST, mai in PROD."
+          fi
+          gh release create "$TAG" "$f" "$f.sha256" manifest.json --target "$COMMIT" --title "$TAG" --notes "$note" "${opzioni[@]}"

@@ -1,0 +1,76 @@
+# rilascio: chiede il DAST della versione installata su TEST e ne aspetta l'esito (ADR-022).
+# Si avvia a mano da main, dopo l'installazione. GitHub non contatta il laboratorio: registra la
+# richiesta (deployment dell'ambiente test), dast-zap-01 la legge in polling e risponde.
+name: rilascio
+run-name: Rilascio ${{ inputs.versione }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      versione:
+        description: "Versione installata su TEST (X.Y.Z o X.Y.Z-demo)"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  installata-su-test:
+    name: installata-su-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      deployments: write
+    outputs:
+      commit: ${{ steps.richiesta.outputs.commit }}
+      deployment: ${{ steps.richiesta.outputs.deployment }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Controlli e richiesta del DAST
+        id: richiesta
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSIONE: ${{ inputs.versione }}
+        run: node scripts/rilascio.mjs richiedi
+
+  attesa-dast:
+    name: attesa-dast
+    needs: installata-su-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      deployments: write
+      issues: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Attesa dell'esito, stato del commit e issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSIONE: ${{ inputs.versione }}
+          COMMIT: ${{ needs.installata-su-test.outputs.commit }}
+          DEPLOYMENT: ${{ needs.installata-su-test.outputs.deployment }}
+        run: node scripts/rilascio.mjs attendi
+
+  # L'approvazione e' nell'ambiente produzione (approvatore obbligatorio, niente autoapprovazione).
+  # Autorizza la release: non installa nulla.
+  autorizza-prod:
+    name: autorizza-prod
+    needs: attesa-dast
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: produzione
+    permissions: {}
+    steps:
+      - name: Release autorizzata
+        env:
+          VERSIONE: ${{ inputs.versione }}
+        run: echo "Release ${VERSIONE} autorizzata. L'installazione resta manuale." | tee -a "$GITHUB_STEP_SUMMARY"
