@@ -38,6 +38,8 @@ export function validaProfilo(p) {
   }
   if (p?.version !== 2) errori.push('versione del profilo non gestita');
   if (p?.ambiente !== 'TEST') errori.push('ambiente diverso da TEST');
+  const di = p?.dati_iniziali ?? {};
+  if (!/^\/[\w/-]*$/.test(di.percorso ?? '') || !Number.isInteger(di.totale)) errori.push('dati_iniziali non validi');
   const a = p?.autenticazione ?? {};
   if (a.tipo !== 'sessione') errori.push('tipo di accesso non gestito nella PoC');
   for (const k of ['login', 'verifica']) if (!/^\/[\w/-]*$/.test(a[k] ?? '')) errori.push(`autenticazione.${k} non valida`);

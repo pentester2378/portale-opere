@@ -20,6 +20,10 @@ il rilascio, e l'esito deve comparire su GitHub con le indicazioni per corregger
    l'approvazione di `pentester2378-approver` nell'ambiente `produzione`.
 7. Errore tecnico o nessuna risposta entro 60 minuti: rilascio fermo, mai derogabile.
 
+8. Prima di ogni DAST il database di TEST si ripristina ai dati sintetici iniziali
+   (`dati_iniziali` nel profilo). I dati lasciati da una scansione producono falsi positivi:
+   se il conteggio non torna, l'esito e' ERROR.
+
 ## Eccezione all'ADR-008, solo per la demo
 Le release nascono da `main`. Per mostrare il DAST fallito sono ammesse pre-release con suffisso
 `-demo` dal branch `demo/blind-sqli`, da installare solo su TEST. Il branch non viene unito.
