@@ -1,0 +1,25 @@
+# Un ciclo del controllore DAST (ADR-022). Lo avvia dast-controllore.timer; systemd non ne avvia
+# mai due insieme. Percorsi e utente da confermare con l'inventario (CP2-a).
+[Unit]
+Description=Controllore DAST: legge le richieste da GitHub e scansiona TEST
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=zapsvc
+Group=zapsvc
+WorkingDirectory=/opt/devsecops/portale-opere
+Environment=NODE_EXTRA_CA_CERTS=/etc/devsecops/ca-lab.pem
+ExecStart=/usr/bin/node scripts/dast/controllore.mjs --config /etc/devsecops/dast.json
+TimeoutStartSec=55min
+UMask=0077
+StateDirectory=devsecops/dast
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes

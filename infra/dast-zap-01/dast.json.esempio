@@ -1,0 +1,8 @@
+{
+  "repository": "pentester2378/portale-opere",
+  "server_ammessi": ["srvdebian-test"],
+  "credenziali": "/etc/devsecops/credentials",
+  "archivio": "/var/lib/devsecops/dast",
+  "zap": "/opt/zaproxy/zap.sh",
+  "minuti_scansione": 45
+}
