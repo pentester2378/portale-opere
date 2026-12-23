@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "ambiente": "TEST",
+  "target": "https://srvdebian-test",
+  "api": "openapi.json",
+  "esclusi": ["/login", "/logout", "/static"],
+  "autenticazione": {
+    "tipo": "sessione",
+    "login": "/login",
+    "utente": "admin.demo",
+    "verifica": "/api/sessione",
+    "credenziale": "zap-test"
+  }
+}

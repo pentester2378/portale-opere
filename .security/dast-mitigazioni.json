@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "descrizione": "Testi delle issue DAST per regola ZAP. Nella issue pubblica vanno solo questi testi e il nome del parametro: mai payload o report grezzi.",
+  "regole": {
+    "6": { "nome": "Path Traversal", "correzione": "Non costruire percorsi di file con valori ricevuti: usare un elenco fisso di nomi ammessi." },
+    "40012": { "nome": "Cross Site Scripting riflesso", "correzione": "Mostrare i valori ricevuti solo con l'escape della vista (nelle viste EJS <%= %>)." },
+    "40014": { "nome": "Cross Site Scripting memorizzato", "correzione": "Mostrare i valori salvati solo con l'escape della vista e validarli in ingresso." },
+    "40018": { "nome": "SQL Injection", "correzione": "Non unire il valore ricevuto al testo della query: passarlo come parametro ($1 nel driver, USING nelle funzioni PL/pgSQL). Controllare anche le funzioni del database chiamate dall'app." },
+    "40022": { "nome": "SQL Injection (PostgreSQL, basata sui tempi)", "correzione": "Come per la SQL Injection: valore sempre come parametro, mai unito al testo della query." }
+  },
+  "predefinita": { "nome": "Riscontro ZAP", "correzione": "Vedere la descrizione della regola nella documentazione di ZAP e il report su dast-zap-01." }
+}

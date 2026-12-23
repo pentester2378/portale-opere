@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "descrizione": "Regole del rilascio con DAST su TEST (ADR-022). GitHub registra la richiesta come deployment dell'ambiente test; dast-zap-01 la legge in polling e risponde con lo stato del deployment. GitHub non apre connessioni verso il laboratorio (ADR-002).",
+  "ambiente_test": "test",
+  "ambiente_autorizzazione": "produzione",
+  "approvatore": "pentester2378-approver",
+  "autori_esito": ["pentester2378"],
+  "check_richiesti": ["functional-tests", "evidence-integrity", "release-policy-gate"],
+  "rami": {
+    "stabile": { "ramo": "main", "suffisso": "" },
+    "demo": { "ramo": "demo/blind-sqli", "suffisso": "-demo" }
+  },
+  "soglia": 90,
+  "pesi": { "High": 20, "Medium": 5, "Low": 1 },
+  "attesa_minuti": 60,
+  "intervallo_secondi": 15,
+  "stato_commit": "release-dast-gate",
+  "etichetta_ticket": "dast-ticket"
+}
