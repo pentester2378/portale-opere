@@ -10,7 +10,7 @@
     "stabile": { "ramo": "main", "suffisso": "" },
     "demo": { "ramo": "demo/blind-sqli", "suffisso": "-demo" }
   },
-  "soglia": 90,
+  "soglia": 50,
   "pesi": { "High": 20, "Medium": 5, "Low": 1 },
   "attesa_minuti": 60,
   "intervallo_secondi": 15,
