@@ -18,6 +18,7 @@ il rilascio, e l'esito deve comparire su GitHub con le indicazioni per corregger
    il punteggio.
 6. FAIL: rilascio rosso e issue con problema, parametro e correzione. PASS: serve
    l'approvazione di `pentester2378-approver` nell'ambiente `produzione`.
+   L'ADR-024 aggiunge l'accettazione del rischio dopo un FAIL.
 7. Errore tecnico o nessuna risposta entro 60 minuti: rilascio fermo, mai derogabile.
 
 8. Prima di ogni DAST il database di TEST si ripristina ai dati sintetici iniziali

@@ -15,5 +15,8 @@
   "attesa_minuti": 60,
   "intervallo_secondi": 15,
   "stato_commit": "release-dast-gate",
-  "etichetta_ticket": "dast-ticket"
+  "etichetta_ticket": "dast-ticket",
+  "etichetta_rischio_accettato": "rischio-accettato",
+  "giorni_massimi_eccezione": 90,
+  "lunghezza_minima_giustificazione": 20
 }
