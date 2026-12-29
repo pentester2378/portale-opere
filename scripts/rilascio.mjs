@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clientGithub } from './release-policy-gate.mjs';
+import { COMANDO, leggiComando } from './policy-gate.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
 const FINALI = ['success', 'failure', 'error', 'inactive'];
@@ -128,11 +129,61 @@ export function leggiEsito(stato, { commit, policy }) {
   return { esito, score, counts: { High, Medium, Low }, alert };
 }
 
+// ---- accettazione del rischio (ADR-024) ----
+const chiave = (a) => `${a.regola}:${a.parametro}`;
+// La riga di esito e' limitata a 140 caratteri: se mancano difetti non si sa che cosa si accetta.
+export const elencoCompleto = (r) => r.alert.length >= r.counts.High + r.counts.Medium + r.counts.Low;
+
+// Un campo ripetuto e' ambiguo: vale come assente.
+function campo(righe, nome) {
+  const v = righe.filter((x) => x.startsWith(`${nome}:`)).map((x) => x.slice(nome.length + 1).trim());
+  return v.length === 1 ? v[0] : null;
+}
+
+// null se il commento non e' un comando, altrimenti i dati con l'elenco degli errori.
+export function leggiAccettazione(commento, { r, versione, commit, policy, adesso }) {
+  // La durata massima si conta dalla data del commento, non da quella del rilascio.
+  const cmd = leggiComando(commento, policy, new Date(commento.created_at));
+  if (!cmd) return null;
+  const errori = [...cmd.errori];
+  // Chi amministra il repository puo' modificare i commenti altrui e l'autore non cambia.
+  if (!commento.created_at || commento.created_at !== commento.updated_at) errori.push('commento modificato dopo la pubblicazione');
+  const righe = String(commento.body).split(/\r?\n/).map((x) => x.trim());
+  if (campo(righe, 'scadenza') === null || campo(righe, 'giustificazione') === null) errori.push('scadenza e giustificazione vanno indicate una volta sola');
+  if (cmd.scadenza && cmd.scadenza <= new Date(adesso).toISOString().slice(0, 10)) errori.push(`accettazione scaduta il ${cmd.scadenza}`);
+  if (campo(righe, 'versione') !== versione) errori.push(`versione diversa da ${versione}`);
+  if (campo(righe, 'commit') !== commit.slice(0, 7)) errori.push(`commit diverso da ${commit.slice(0, 7)}`);
+  const accettati = new Set((campo(righe, 'difetti') ?? '').split(',').map((x) => x.trim()));
+  const scoperti = r.alert.map(chiave).filter((x) => !accettati.has(x));
+  if (scoperti.length) errori.push(`difetti non accettati: ${scoperti.join(', ')}`);
+  if (!elencoCompleto(r)) errori.push('elenco dei difetti incompleto nella risposta del DAST');
+  return { errori, autore: commento.user?.login, scadenza: cmd.scadenza, giustificazione: testo(cmd.giustificazione) };
+}
+const testo = (x) => String(x ?? '').replace(/[|<>`\r\n]/g, ' ').slice(0, 1000);
+
+async function tuttiICommenti(api, repo, numero) {
+  const tutti = [];
+  for (let pagina = 1; pagina <= 10; pagina += 1) {
+    const c = await api('GET', `/repos/${repo}/issues/${numero}/comments?per_page=100&page=${pagina}`);
+    tutti.push(...c);
+    if (c.length < 100) break;
+  }
+  return tutti;
+}
+
+// Vale l'ultimo comando valido. Senza comandi validi si riportano i motivi del rifiuto.
+async function cercaAccettazione({ api, repo, aperte, ...c }) {
+  const letti = [];
+  for (const i of aperte) letti.push(...(await tuttiICommenti(api, repo, i.number)).map((x) => leggiAccettazione(x, c)).filter(Boolean));
+  const valida = letti.filter((a) => !a.errori.length).at(-1) ?? null;
+  return { accettazione: valida, rifiuti: valida ? [] : letti.slice(-5).map((a) => `${testo(a.autore)}: ${a.errori.join('; ')}`) };
+}
+
 const SEGNO = '<!-- dast-ticket:';
 export const leggiSegno = (body) => { const m = /<!-- dast-ticket:(stabile|demo) -->/.exec(body ?? ''); return m ? m[1] : null; };
 
-export function corpoIssue({ r, versione, commit, linea, mitigazioni, urlRun }) {
-  const righe = [`${SEGNO}${linea} -->`, `Il DAST su TEST ha bloccato la versione **${versione}** (commit \`${commit.slice(0, 7)}\`).`, '',
+export function corpoIssue({ r, versione, commit, linea, policy, mitigazioni, urlRun }) {
+  const righe = [`${SEGNO}${linea} -->`, `Il DAST su TEST ha ${r.accettazione ? 'trovato difetti nella' : 'bloccato la'} versione **${versione}** (commit \`${commit.slice(0, 7)}\`).`, '',
     `Punteggio **${r.score}**: High ${r.counts.High}, Medium ${r.counts.Medium}, Low ${r.counts.Low}.`, '',
     '| Problema | Regola ZAP | Parametro | Come correggere |', '|---|---|---|---|'];
   for (const a of r.alert) {
@@ -142,13 +193,31 @@ export function corpoIssue({ r, versione, commit, linea, mitigazioni, urlRun }) 
   righe.push('', 'ZAP indica il parametro, non la riga di codice: il punto esatto va cercato seguendo il parametro, anche nelle funzioni del database.',
     '', '**Per chiudere:** correzione con pull request, SAST, nuova release, installazione su TEST e nuovo DAST. Il SAST verde da solo non prova la correzione.',
     '', `Esecuzione: ${urlRun}. Il report completo resta su dast-zap-01.`);
+  if (r.accettazione) {
+    righe.push('', '### Rischio accettato', '', '| Campo | Valore |', '|---|---|', `| Approvatore | ${r.accettazione.autore} |`,
+      `| Scadenza | ${r.accettazione.scadenza} |`, `| Motivo | ${r.accettazione.giustificazione} |`, '',
+      'La issue resta aperta: si chiude con una versione corretta.');
+  } else if (elencoCompleto(r)) {
+    righe.push('', '### Accettare il rischio (ADR-024)', '',
+      'In alternativa alla correzione, solo l\'approvatore, dopo aver letto il report completo, scrive un commento con scadenza e motivo. Un commento modificato non vale: in caso di errore se ne scrive uno nuovo.',
+      `Scadenza: massimo ${policy.giorni_massimi_eccezione} giorni. Motivo: almeno ${policy.lunghezza_minima_giustificazione} caratteri, con misure compensative e piano di correzione.`, '',
+      '```', COMANDO, `versione: ${versione}`, `commit: ${commit.slice(0, 7)}`, `difetti: ${r.alert.map(chiave).join(', ')}`, 'scadenza: AAAA-MM-GG', 'giustificazione: ', '```', '',
+      'Poi si ripristinano i dati di TEST e si avvia un nuovo `rilascio` della stessa versione: il DAST viene rifatto.');
+  } else righe.push('', 'L\'elenco dei difetti e\' incompleto: il rischio non si puo\' accettare.');
   return righe.join('\n');
 }
 
-async function aggiornaIssue({ api, repo, policy, r, versione, commit, linea, mitigazioni, urlRun }) {
+async function issueAperte({ api, repo, policy, linea }) {
   const tutte = await api('GET', `/repos/${repo}/issues?labels=${encodeURIComponent(policy.etichetta_ticket)}&state=open&per_page=100`);
   // Solo quelle scritte dal workflow, della stessa linea di rilascio.
-  const aperte = tutte.filter((i) => !i.pull_request && i.user?.login === 'github-actions[bot]' && leggiSegno(i.body) === linea);
+  return tutte.filter((i) => !i.pull_request && i.user?.login === 'github-actions[bot]' && leggiSegno(i.body) === linea);
+}
+
+async function etichetta(api, repo, name, color) {
+  try { await api('POST', `/repos/${repo}/labels`, { name, color }); } catch (e) { if (e.status !== 422) throw e; }
+}
+
+async function aggiornaIssue({ api, repo, policy, r, aperte, versione, commit, linea, mitigazioni, urlRun }) {
   if (r.esito === 'PASS') {
     for (const i of aperte) {
       await api('POST', `/repos/${repo}/issues/${i.number}/comments`, { body: `Risolto nella versione ${versione}, commit \`${commit.slice(0, 7)}\`: DAST PASS ${r.score}. ${urlRun}` });
@@ -156,11 +225,22 @@ async function aggiornaIssue({ api, repo, policy, r, versione, commit, linea, mi
     }
     return null;
   }
-  const title = `DAST FAIL ${r.score} · ${versione} · High ${r.counts.High}, Medium ${r.counts.Medium}, Low ${r.counts.Low}`;
-  const body = corpoIssue({ r, versione, commit, linea, mitigazioni, urlRun });
-  if (aperte[0]) { await api('PATCH', `/repos/${repo}/issues/${aperte[0].number}`, { title, body }); return aperte[0].number; }
-  try { await api('POST', `/repos/${repo}/labels`, { name: policy.etichetta_ticket, color: 'd73a4a' }); } catch (e) { if (e.status !== 422) throw e; }
-  return (await api('POST', `/repos/${repo}/issues`, { title, body, labels: [policy.etichetta_ticket] })).number;
+  const title = `DAST ${r.esito} ${r.score} · ${versione} · High ${r.counts.High}, Medium ${r.counts.Medium}, Low ${r.counts.Low}`;
+  const body = corpoIssue({ r, versione, commit, linea, policy, mitigazioni, urlRun });
+  let numero = aperte[0]?.number;
+  if (numero) await api('PATCH', `/repos/${repo}/issues/${numero}`, { title, body });
+  else {
+    await etichetta(api, repo, policy.etichetta_ticket, 'd73a4a');
+    numero = (await api('POST', `/repos/${repo}/issues`, { title, body, labels: [policy.etichetta_ticket] })).number;
+  }
+  const rischio = policy.etichetta_rischio_accettato;
+  if (r.accettazione) {
+    await etichetta(api, repo, rischio, 'fbca04');
+    await api('POST', `/repos/${repo}/issues/${numero}/labels`, { labels: [rischio] });
+  } else {
+    try { await api('DELETE', `/repos/${repo}/issues/${numero}/labels/${encodeURIComponent(rischio)}`); } catch (e) { if (e.status !== 404) throw e; }
+  }
+  return numero;
 }
 
 export async function attendi({ api, repo, policy, mitigazioni, versione, commit, deployment, urlRun, pausa, adesso = () => Date.now() }) {
@@ -178,8 +258,16 @@ export async function attendi({ api, repo, policy, mitigazioni, versione, commit
       await api('POST', `/repos/${repo}/deployments/${deployment}/statuses`, { state: 'inactive', description: 'richiesta scaduta' });
     } else await pausa(policy.intervallo_secondi * 1000);
   }
-  const numero = r.esito === 'ERROR' ? null : await aggiornaIssue({ api, repo, policy, r, versione, commit, linea, mitigazioni, urlRun });
-  await api('POST', `/repos/${repo}/statuses/${commit}`, { state: { PASS: 'success', FAIL: 'failure', ERROR: 'error' }[r.esito],
+  let numero = null;
+  if (r.esito !== 'ERROR') {
+    const aperte = await issueAperte({ api, repo, policy, linea });
+    if (r.esito === 'FAIL') {
+      const a = await cercaAccettazione({ api, repo, aperte, r, versione, commit, policy, adesso: adesso() });
+      r = { ...r, ...a, esito: a.accettazione ? 'PASS_CON_ECCEZIONE' : 'FAIL' };
+    }
+    numero = await aggiornaIssue({ api, repo, policy, r, aperte, versione, commit, linea, mitigazioni, urlRun });
+  }
+  await api('POST', `/repos/${repo}/statuses/${commit}`, { state: { PASS: 'success', PASS_CON_ECCEZIONE: 'success', FAIL: 'failure', ERROR: 'error' }[r.esito],
     context: policy.stato_commit, target_url: urlRun, description: r.esito === 'ERROR' ? `ERROR: ${r.motivo}` : `${r.esito} ${r.score}` });
   return { ...r, issue: numero };
 }
@@ -218,8 +306,10 @@ async function main() {
     const r = await attendi({ ...c, mitigazioni: leggi('.security/dast-mitigazioni.json'), commit: env.COMMIT, deployment: env.DEPLOYMENT, urlRun,
       pausa: (ms) => new Promise((ok) => { setTimeout(ok, ms); }) });
     sommario([`## DAST: ${r.esito}${r.score === undefined ? '' : ` ${r.score}`}`, '', r.motivo ? `Motivo: ${r.motivo}` : `High ${r.counts.High}, Medium ${r.counts.Medium}, Low ${r.counts.Low}`,
+      r.accettazione ? `\n**Rischio accettato** da ${r.accettazione.autore} fino al ${r.accettazione.scadenza}.\n\nDifetti accettati: ${r.alert.map(chiave).join(', ')}\n\nMotivo: ${r.accettazione.giustificazione}` : '',
+      r.rifiuti?.length ? `\nAccettazione del rischio non valida:\n${r.rifiuti.map((x) => `- ${x}`).join('\n')}` : '',
       r.issue ? `\nCosa correggere: issue #${r.issue}` : ''].join('\n'));
-    return r.esito === 'PASS' ? 0 : 1;
+    return ['PASS', 'PASS_CON_ECCEZIONE'].includes(r.esito) ? 0 : 1;
   }
   console.error('uso: rilascio.mjs prepara|richiedi|attendi');
   return 2;

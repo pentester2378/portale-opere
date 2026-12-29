@@ -1,6 +1,6 @@
 # ADR-024: accettazione del rischio nel DAST
 
-**Stato:** proposto il 29/12/2026, da approvare. Modifica il punto 6 dell'ADR-022.
+**Stato:** approvato dall'utente il 29/12/2026 (PR #31). Modifica il punto 6 dell'ADR-022.
 
 ## Contesto
 Nel SAST l'approvatore puo' accettare un rischio con `/accetto-rischio`: provato il 20/12/2026 sulla

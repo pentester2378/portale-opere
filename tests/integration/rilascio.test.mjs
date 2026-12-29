@@ -14,7 +14,7 @@ const C = 'c3dc5d3'.padEnd(40, '0');
 const BOT = { login: 'github-actions[bot]' };
 
 function finto(cambi = {}) {
-  const s = { check: { 'functional-tests': 'success', 'evidence-integrity': 'success', 'release-policy-gate': 'success' }, slug: 'github-actions', confronto: 'ahead', release: null, issues: [], commenti: [],
+  const s = { check: { 'functional-tests': 'success', 'evidence-integrity': 'success', 'release-policy-gate': 'success' }, slug: 'github-actions', confronto: 'ahead', release: null, issues: [], commenti: [], scritti: [], etichette: [],
     deployment: null, stati: [], statiCommit: [],
     env: { can_admins_bypass: false, protection_rules: [{ type: 'required_reviewers', prevent_self_review: true, reviewers: [{ reviewer: { login: policy.approvatore } }] }] }, ...cambi };
   const no = () => { throw Object.assign(new Error('assente'), { status: 404 }); };
@@ -37,6 +37,16 @@ function finto(cambi = {}) {
     if (seg[0] === 'deployments') { s.deployment = body; return { id: 7 }; }
     if (seg[0] === 'statuses') { s.statiCommit.push({ sha: seg[1], ...body }); return {}; }
     if (seg[0] === 'labels') return {};
+    if (seg[0] === 'issues' && seg[2] === 'labels') {
+      if (m === 'POST') { s.etichette.push(...body.labels); return {}; }
+      if (!s.etichette.includes(seg[3])) no();
+      s.etichette = s.etichette.filter((x) => x !== seg[3]);
+      return {};
+    }
+    if (seg[0] === 'issues' && seg[2] === 'comments' && m === 'GET') {
+      const n = Number(u.searchParams.get('page'));
+      return s.scritti.slice((n - 1) * 100, n * 100);
+    }
     if (seg[0] === 'issues' && seg[2] === 'comments') { s.commenti.push(body.body); return {}; }
     if (seg[0] === 'issues' && m === 'GET') return s.issues.filter((i) => i.state === 'open');
     if (seg[0] === 'issues' && m === 'POST') { const i = { number: s.issues.length + 1, state: 'open', user: BOT, ...body }; s.issues.push(i); return i; }
@@ -47,8 +57,8 @@ function finto(cambi = {}) {
 }
 const RELEASE = (v) => ({ draft: false, assets: [`portale-opere-${v}.tar.gz`, `portale-opere-${v}.tar.gz.sha256`, 'manifest.json'].map((name) => ({ name })) });
 const risposta = (description, state, login = 'pentester2378', id = 10) => ({ id, state, description, creator: { login } });
-function aspetta(g, versione = '1.1.0-demo') {
-  let t = 0;
+function aspetta(g, versione = '1.1.0-demo', inizio = 0) {
+  let t = inizio;
   return attendi({ api: g.api, repo: REPO, policy, mitigazioni, versione, commit: C, deployment: 7, urlRun: 'https://github.com/x', pausa: async (ms) => { t += ms; }, adesso: () => t });
 }
 
@@ -134,4 +144,93 @@ test('attesa: autori non ammessi ignorati, primo esito definitivo, scadenza senz
   assert.equal(g.s.issues.length, 0);
   const due = finto({ stati: [risposta('PASS 100 H0 M0 L0 c=c3dc5d3', 'success', 'pentester2378', 12), risposta('FAIL 80 H1 M0 L0 c=c3dc5d3 a=40018:codice', 'failure', 'pentester2378', 11)] });
   assert.equal((await aspetta(due)).esito, 'FAIL');
+});
+
+// ---- accettazione del rischio (ADR-024) ----
+const FAIL79 = 'FAIL 79 H1 M0 L1 c=c3dc5d3 a=40018:codice,40014:nome';
+const OGGI = Date.parse('2026-12-30T10:00:00Z');
+const COMANDO = { versione: '1.1.0-demo', commit: 'c3dc5d3', difetti: '40018:codice, 40014:nome', scadenza: '2027-01-31',
+  giustificazione: 'demo su dati sintetici, correzione nella 1.1.1' };
+const comando = (cambi = {}, altro = {}) => ({ id: 1, user: { login: policy.approvatore }, created_at: '2026-12-30T09:00:00Z', updated_at: '2026-12-30T09:00:00Z',
+  body: ['/accetto-rischio', ...Object.entries({ ...COMANDO, ...cambi }).map(([k, v]) => `${k}: ${v}`)].join('\n'), ...altro });
+async function conCommenti(scritti, { esito = FAIL79, state = 'failure', oggi = OGGI } = {}) {
+  const g = finto({ stati: [risposta(FAIL79, 'failure')] });
+  await aspetta(g, '1.1.0-demo', oggi);
+  g.s.scritti = scritti;
+  g.s.stati = [risposta(esito, state)];
+  return { g, r: await aspetta(g, '1.1.0-demo', oggi) };
+}
+
+test('accettazione: FAIL, comando dell\'approvatore, PASS con eccezione, correzione', async () => {
+  const { g, r } = await conCommenti([comando()]);
+  assert.equal(r.esito, 'PASS_CON_ECCEZIONE');
+  assert.equal(r.score, 79, 'il punteggio tecnico non cambia');
+  assert.equal(r.accettazione.scadenza, '2027-01-31');
+  assert.equal(g.s.statiCommit.at(-1).state, 'success');
+  assert.equal(g.s.statiCommit.at(-1).description, 'PASS_CON_ECCEZIONE 79');
+  assert.equal(g.s.issues.length, 1);
+  assert.equal(g.s.issues[0].state, 'open', 'il difetto c\'e\' ancora');
+  assert.match(g.s.issues[0].body, /Rischio accettato/);
+  assert.deepEqual(g.s.etichette, ['rischio-accettato']);
+  // Commento cancellato: accettazione revocata.
+  g.s.scritti = [];
+  assert.equal((await aspetta(g, '1.1.0-demo', OGGI)).esito, 'FAIL');
+  assert.deepEqual(g.s.etichette, []);
+  g.s.stati = [risposta('PASS 99 H0 M0 L1 c=c3dc5d3 a=40014:nome', 'success')];
+  assert.equal((await aspetta(g, '1.1.1-demo', OGGI)).esito, 'PASS');
+  assert.equal(g.s.issues[0].state, 'closed');
+});
+
+test('accettazione: comandi rifiutati, il rilascio resta bloccato', async () => {
+  const casi = [
+    ['autore', comando({}, { user: { login: 'pentester2378' } }), /solo pentester2378-approver/],
+    ['commento modificato', comando({}, { updated_at: '2026-12-30T09:05:00Z' }), /modificato/],
+    ['altra versione', comando({ versione: '1.1.1-demo' }), /versione diversa/],
+    ['altro commit', comando({ commit: 'fc053ac' }), /commit diverso/],
+    ['difetto non elencato', comando({ difetti: '40018:codice' }), /non accettati: 40014:nome/],
+    ['parametro diverso', comando({ difetti: '40018:q, 40014:nome' }), /non accettati: 40018:codice/],
+    ['oltre 90 giorni', comando({ scadenza: '2027-03-31' }), /oltre 90 giorni/],
+    ['scaduta', comando({ scadenza: '2026-12-30' }, { created_at: '2026-12-01T09:00:00Z', updated_at: '2026-12-01T09:00:00Z' }), /scaduta/],
+    ['data assente', comando({ scadenza: 'AAAA-MM-GG' }), /manca la riga "scadenza/],
+    ['motivo breve', comando({ giustificazione: 'ok' }), /troppo breve/],
+    ['campo ripetuto', comando({}, { body: `${comando().body}\ncommit: c3dc5d3` }), /commit diverso/],
+    ['scadenza ripetuta', comando({}, { body: `${comando().body}\nscadenza: 2027-02-28` }), /una volta sola/],
+  ];
+  for (const [nome, c, motivo] of casi) {
+    const { g, r } = await conCommenti([c]);
+    assert.equal(r.esito, 'FAIL', nome);
+    assert.equal(r.accettazione, null, nome);
+    assert.match(r.rifiuti.join(), motivo, nome);
+    assert.equal(g.s.statiCommit.at(-1).state, 'failure', nome);
+    assert.deepEqual(g.s.etichette, [], nome);
+  }
+  const { r } = await conCommenti([comando({}, { body: `Da valutare: ${comando().body}` })]);
+  assert.equal(r.esito, 'FAIL');
+  assert.deepEqual(r.rifiuti, [], 'un commento normale non e\' un comando');
+});
+
+test('accettazione: difetto nuovo, elenco troncato ed errori non si accettano', async () => {
+  const nuovo = await conCommenti([comando()], { esito: 'FAIL 59 H2 M0 L1 c=c3dc5d3 a=40012:q,40018:codice,40014:nome' });
+  assert.equal(nuovo.r.esito, 'FAIL');
+  const troncato = await conCommenti([comando()], { esito: 'FAIL 74 H1 M1 L1 c=c3dc5d3 a=40018:codice,40014:nome' });
+  assert.equal(troncato.r.esito, 'FAIL');
+  assert.match(troncato.r.rifiuti.join(), /incompleto/);
+  assert.doesNotMatch(troncato.g.s.issues[0].body, /accetto-rischio/);
+  const errore = await conCommenti([comando()], { esito: 'ERROR versione-diversa', state: 'error' });
+  assert.equal(errore.r.esito, 'ERROR');
+  assert.equal(errore.g.s.statiCommit.at(-1).state, 'error');
+});
+
+test('accettazione: la issue propone il comando, vale l\'ultimo valido, si leggono tutte le pagine', async () => {
+  const g = finto({ stati: [risposta(FAIL79, 'failure')] });
+  await aspetta(g);
+  const proposto = /```\n([\s\S]*?)\n```/.exec(g.s.issues[0].body)[1];
+  const daSolo = await conCommenti([comando({}, { body: proposto })]);
+  assert.equal(daSolo.r.esito, 'FAIL', 'copiato senza scadenza e motivo non vale');
+  const completo = proposto.replace('AAAA-MM-GG', '2027-01-31').replace('giustificazione: ', `giustificazione: ${COMANDO.giustificazione}`);
+  assert.equal((await conCommenti([comando({}, { body: completo })])).r.esito, 'PASS_CON_ECCEZIONE');
+  const due = await conCommenti([comando(), comando({ scadenza: '2027-02-15' }), comando({ commit: 'fc053ac' })]);
+  assert.equal(due.r.accettazione.scadenza, '2027-02-15');
+  const altri = Array.from({ length: 100 }, () => ({ user: { login: 'estraneo' }, body: 'nota', created_at: 'x', updated_at: 'x' }));
+  assert.equal((await conCommenti([...altri, comando()])).r.esito, 'PASS_CON_ECCEZIONE');
 });
