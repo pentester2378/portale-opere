@@ -37,6 +37,9 @@ Branch `feat/jira-script`. Numero della pull request e run di CI: nella pagina d
 - Primo commit bloccato dal SAST: 4 HIGH di CodeQL nel file di test (espressioni regolari imprecise) e
   1 MEDIUM di Semgrep nello script (`Object.assign`). Issue #37. Correzione: codice riscritto, senza
   eccezioni ne' soppressioni.
+- `functional-tests` fallito prima di partire: il registro pubblico ha rifiutato l'immagine di PostgreSQL
+  (`toomanyrequests`), come nella PR #34. Controlli rieseguiti. E' la seconda volta: va valutato un
+  registro diverso, in una pull request dedicata ai workflow.
 
 ## 7. Scelte da confermare
 - Ticket del difetto e della versione uniti da un collegamento di Jira, non dal numero nel testo.
