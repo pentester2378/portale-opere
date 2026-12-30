@@ -1,7 +1,7 @@
 # ADR-025: tracciamento dei gate su Jira
 
-**Stato:** proposto il 30/12/2026. Si approva unendo la pull request. Sostituisce l'ADR-003
-(Jira simulato con file JSON).
+**Stato:** approvato dall'utente il 30/12/2026 (PR #35). Sostituisce l'ADR-003 (Jira simulato con
+file JSON).
 
 ## Contesto
 I gate sono tre: SAST, DAST e approvazione. Gli esiti oggi sono solo su GitHub, in punti diversi:
@@ -43,8 +43,8 @@ blocca, prima ancora che esista una versione nel caso del SAST:
 | Rischio accettato | etichetta `rischio-accettato`, scadenza nel campo data, motivo nella descrizione |
 | Issue chiusa | il ticket passa a completato |
 
-Il ticket del difetto del DAST riporta il numero di quello della versione, e viceversa. I numeri dei
-ticket vengono scritti anche nelle issue.
+Il ticket del difetto del DAST e quello della versione sono collegati con un collegamento di Jira,
+visibile da entrambi. I numeri dei ticket vengono scritti anche nelle issue.
 
 ## Funzionamento
 Un workflow nuovo, `ticket-jira`, legge gli esiti da GitHub, li confronta con i ticket e corregge le

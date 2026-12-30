@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "descrizione": "Tracciamento dei gate su Jira (ADR-025). Decide GitHub, Jira mostra. Sito, progetto e token stanno nell'ambiente GitHub jira, mai qui.",
+  "attivo_dal": "2026-12-30T00:00:00Z",
+  "workflow_rilascio": ".github/workflows/rilascio.yml",
+  "job_autorizzazione": "autorizza-prod",
+  "check_sast": "release-policy-gate",
+  "etichetta_comune": "gate-portale-opere",
+  "etichetta_rischio_accettato": "rischio-accettato",
+  "tipi_versione": ["Task"],
+  "tipi_difetto": ["Bug", "Task"],
+  "collegamento": "Relates",
+  "attesa_indice_secondi": 60
+}
