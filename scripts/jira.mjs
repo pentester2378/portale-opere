@@ -31,6 +31,9 @@ export function leggiConfigurazione(env) {
   return { cloudId: env.JIRA_CLOUD_ID, sito: env.JIRA_SITO, progetto: env.JIRA_PROGETTO, token: env.JIRA_TOKEN };
 }
 
+class ErroreJira extends Error {
+  constructor(messaggio, status) { super(messaggio); this.status = status; }
+}
 const aspetta = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 export function clientJira({ cloudId, token }, { fetch: f = fetch, pausa = aspetta } = {}) {
   return async function jira(method, percorso, body) {
@@ -49,7 +52,7 @@ export function clientJira({ cloudId, token }, { fetch: f = fetch, pausa = aspet
       }
       let motivo = '';
       try { const e = JSON.parse(testo); motivo = [...(e.errorMessages ?? []), ...Object.entries(e.errors ?? {}).map(([k, v]) => `${k}: ${v}`)].join('; '); } catch { /* risposta non JSON */ }
-      throw Object.assign(new Error(`Jira ${method} ${percorso.split('?')[0]}: HTTP ${res.status}${motivo ? ` (${pulito(motivo, 300)})` : ''}`), { status: res.status });
+      throw new ErroreJira(`Jira ${method} ${percorso.split('?')[0]}: HTTP ${res.status}${motivo ? ` (${pulito(motivo, 300)})` : ''}`, res.status);
     }
   };
 }

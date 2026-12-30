@@ -144,7 +144,7 @@ test('DAST fallito: gate sul ticket della versione, ticket del difetto collegato
   assert.match(x.testo(d), /SQL Injection[\s\S]*40018[\s\S]*codice/);
   assert.equal(d.fields.issuetype.id, '2');
   assert.deepEqual(d.fields.issuelinks, [{ outwardIssue: { key: v.key } }]);
-  assert.match(x.g.commenti[50][0].body, new RegExp(`\\[${d.key}\\]\\(${SITO}/browse/${d.key}\\)`));
+  assert.ok(x.g.commenti[50][0].body.includes(`[${d.key}](${SITO}/browse/${d.key})`));
 });
 
 test('ripetere non scrive nulla: niente doppioni di ticket, commenti o collegamenti', async () => {
@@ -280,7 +280,7 @@ test('un ticket rifiutato non ferma gli altri e l\'esecuzione successiva recuper
 test('issue DAST: si leggono solo righe scritte dal workflow', () => {
   const i = issueDast(50, '1.2.0-demo');
   assert.equal(leggiIssueDast(i).difetti.length, 2);
-  assert.equal(leggiIssueDast({ ...i, body: i.body.replace(/<!--.*-->/, '') }), null);
+  assert.equal(leggiIssueDast({ ...i, body: i.body.split('\n').slice(1).join('\n') }), null);
   assert.equal(leggiIssueDast(i).rischio, null);
 });
 

@@ -15,9 +15,9 @@ workflow lo avvia ancora: arriva in una pull request dedicata.
 ## 3. File creati o modificati
 | File | sha256 |
 |---|---|
-| `scripts/jira.mjs` | `0611bb4834f88e64b8e5d0d7d71af6495fc311dbb62c1b8f66182e1f2e26de98` |
+| `scripts/jira.mjs` | `6c3badeca0b7fe598828229a27f539bb2f75dd2c66738e973dde056c1dfb65ab` |
 | `.security/jira-policy.json` | `6b9d2fcfd5711b5dc172a1e7f50cab7dcb3a5b065c7e0422f7199274f9a2feaf` |
-| `tests/integration/jira.test.mjs` | `c851ec738ead63c9787837ab6b8eb84e451156dbe05be8c92dad3e292761191d` |
+| `tests/integration/jira.test.mjs` | `d36e8fba80bb2d0298fdaee2ebd61789a1c4d1f7fb824bf84b6a810556e44ef9` |
 | `docs/registro/2026-12-30-jira-script.md` | questo file |
 
 Modificati: `.security/README.md` e ADR-025 (stato approvato, collegamento tra i ticket).
@@ -34,6 +34,9 @@ Branch `feat/jira-script`. Numero della pull request e run di CI: nella pagina d
   Correzione: dopo la creazione lo script aspetta che il ticket sia visibile.
 - Una scrittura con risposta incerta (errore 5xx) potrebbe essere riuscita: non si ripete.
 - Suite completa ferma al primo tentativo: PostgreSQL locale era spento.
+- Primo commit bloccato dal SAST: 4 HIGH di CodeQL nel file di test (espressioni regolari imprecise) e
+  1 MEDIUM di Semgrep nello script (`Object.assign`). Issue #37. Correzione: codice riscritto, senza
+  eccezioni ne' soppressioni.
 
 ## 7. Scelte da confermare
 - Ticket del difetto e della versione uniti da un collegamento di Jira, non dal numero nel testo.
