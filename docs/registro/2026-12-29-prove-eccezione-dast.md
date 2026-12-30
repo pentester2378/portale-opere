@@ -39,6 +39,9 @@ Questo rapporto: branch `docs/prove-adr-024`.
   in attesa.
 - Due errori del controllore alle 16:30 e 16:32, prima dello spegnimento; il secondo e' `fetch failed`.
   Causa non accertata, probabilmente la rete. Nessun effetto sulle prove.
+- `functional-tests` della pull request fallito prima di eseguire i test: il registro pubblico ha
+  rifiutato l'immagine di PostgreSQL (`toomanyrequests: Data limit exceeded`). Il codice non c'entra.
+  Correzione: branch riallineato a `main` e controlli rieseguiti.
 
 ## 7. Scelte da confermare
 Nessuna.
