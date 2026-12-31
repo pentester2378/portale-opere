@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { clientJira, esitoErrore, leggiConfigurazione, leggiIssueDast, sincronizza, soloTesto, tipiTicket } from '../../scripts/jira.mjs';
+import { clientJira, esitoErrore, leggiConfigurazione, leggiIssueDast, scegliTipo, sincronizza, soloTesto, tipiTicket } from '../../scripts/jira.mjs';
 import { corpoIssue } from '../../scripts/rilascio.mjs';
 import { corpoTicket } from '../../scripts/policy-gate.mjs';
 
@@ -69,7 +69,7 @@ function jiraFinto({ ritardo = 0 } = {}) {
     const seg = percorso.split('/').slice(1);
     if (s.guasto) s.guasto(m, percorso, body);
     if (m !== 'GET' && percorso !== '/search/jql') s.scritture.push(`${m} ${percorso}`);
-    if (seg[0] === 'project') return { issueTypes: [{ id: '1', name: 'Task' }, { id: '2', name: 'Bug' }, { id: '3', name: 'Subtask', subtask: true }] };
+    if (percorso === '/issue/createmeta/POR/issuetypes') return { total: 3, issueTypes: [{ id: '1', name: 'Task' }, { id: '2', name: 'Bug' }, { id: '3', name: 'Subtask', subtask: true }] };
     if (percorso === '/search/jql') { s.ricerche += 1; return { issues: s.ticket.filter((t) => t.fields.labels.includes(jp.etichetta_comune) && s.ricerche > t.visibileDa) }; }
     if (percorso === '/issue') {
       const key = `POR-${s.ticket.length + 1}`;
@@ -292,6 +292,18 @@ test('configurazione: valori assenti o non validi, senza stamparli', () => {
   }
 });
 
+test('tipi di ticket: tutte le pagine, nome tradotto, elenco vuoto e tipo mancante segnalati', async () => {
+  const pagine = [{ total: 3, issueTypes: [{ id: '1', name: 'Epic' }, { id: '2', name: 'Attivita', untranslatedName: 'Task' }] }, { total: 3, issueTypes: [{ id: '3', name: 'Bug' }] }];
+  const tipi = await tipiTicket({ jira: async () => pagine.shift(), progetto: 'POR' });
+  assert.equal(scegliTipo(tipi, ['Task']).id, '2');
+  assert.equal(scegliTipo(tipi, ['Bug', 'Task']).id, '3');
+  await assert.rejects(tipiTicket({ jira: async () => ({ total: 0, issueTypes: [] }), progetto: 'POR' }), /non puo' creare ticket nel progetto POR/);
+  const x = scena();
+  x.g.issues.push(issueDast(50, '1.2.0-demo'));
+  const r = await x.vai({ jp: { ...jp, tipi_difetto: ['Incidente'] } });
+  assert.deepEqual(r.errori, ['issue #50: tipo di ticket assente nel progetto: serve Incidente, presenti Task, Bug']);
+});
+
 test('client Jira: indirizzo, ripetizioni ed errori senza token', async () => {
   const chiamate = [];
   const risposte = [];
@@ -299,7 +311,7 @@ test('client Jira: indirizzo, ripetizioni ed errori senza token', async () => {
   const jira = clientJira({ cloudId: 'id-di-prova', token: 'valore-di-prova' }, { fetch: f, pausa: async () => {} });
   risposte.push([429, {}], [200, { issueTypes: [{ name: 'Task' }, { name: 'Subtask', subtask: true }] }]);
   assert.deepEqual((await tipiTicket({ jira, progetto: 'POR' })).map((t) => t.name), ['Task']);
-  assert.equal(chiamate[0].url, 'https://api.atlassian.com/ex/jira/id-di-prova/rest/api/3/project/POR');
+  assert.equal(chiamate[0].url, 'https://api.atlassian.com/ex/jira/id-di-prova/rest/api/3/issue/createmeta/POR/issuetypes?startAt=0&maxResults=50');
   assert.equal(chiamate[0].o.headers.authorization, 'Bearer valore-di-prova');
   // Una scrittura con esito incerto non si ripete: creerebbe un doppione.
   chiamate.length = 0;

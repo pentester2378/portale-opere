@@ -209,10 +209,23 @@ async function cerca({ jira, progetto, jp }) {
   return tutti;
 }
 
+// Tipi che l'account puo' creare in questo progetto. La lettura del progetto non li riporta sempre.
 export async function tipiTicket({ jira, progetto }) {
-  const p = await jira('GET', `/project/${progetto}`);
-  return (p.issueTypes ?? []).filter((t) => !t.subtask);
+  const tutti = [];
+  for (let inizio = 0; inizio < 200;) {
+    const r = await jira('GET', `/issue/createmeta/${progetto}/issuetypes?startAt=${inizio}&maxResults=50`);
+    const pagina = r?.issueTypes ?? r?.createMetaIssueType ?? [];
+    tutti.push(...pagina);
+    inizio += pagina.length;
+    if (!pagina.length || inizio >= (r.total ?? 0)) break;
+  }
+  if (!tutti.length) throw new Error(`l'account non puo' creare ticket nel progetto ${progetto}: controllare ruolo e permessi`);
+  return tutti.filter((t) => !t.subtask);
 }
+
+// Il nome puo' essere tradotto nella lingua del sito: vale anche quello originale.
+export const scegliTipo = (tipi, nomi) => nomi.map((n) => tipi.find((t) => t.name === n || t.untranslatedName === n)).find(Boolean);
+const elenco = (tipi) => tipi.map((t) => pulito(t.name, 40)).join(', ') || 'nessuno';
 
 async function sposta(jira, chiave, categoria) {
   const { transitions } = await jira('GET', `/issue/${chiave}/transitions`);
@@ -238,8 +251,8 @@ async function allinea({ jira, progetto, jp, tipi, trovati, voluto }) {
   let t = trovati.find((x) => x.fields.labels.includes(voluto.chiave));
   const azioni = [];
   if (!t) {
-    const tipo = voluto.tipi.map((n) => tipi.find((x) => x.name === n)).find(Boolean);
-    if (!tipo) throw new Error(`tipo di ticket assente nel progetto: ${voluto.tipi.join(' o ')}`);
+    const tipo = scegliTipo(tipi, voluto.tipi);
+    if (!tipo) throw new Error(`tipo di ticket assente nel progetto: serve ${voluto.tipi.join(' o ')}, presenti ${elenco(tipi)}`);
     const { id, key } = await jira('POST', '/issue', { fields: { project: { key: progetto }, issuetype: { id: tipo.id }, summary: voluto.titolo, description: voluto.corpo, labels: etichette, ...(voluto.scadenza ? { duedate: voluto.scadenza } : {}) } });
     t = { id, key, ...(await jira('GET', `/issue/${key}?fields=${CAMPI.join(',')}`)) };
     trovati.push(t);
@@ -342,15 +355,15 @@ async function main() {
   const jira = clientJira(conf);
   const jp = leggi('jira-policy.json');
   if (cmd === 'verifica') {
-    const tipi = (await tipiTicket({ jira, progetto: conf.progetto })).map((t) => t.name);
-    const mancano = [jp.tipi_versione, jp.tipi_difetto].filter((x) => !x.some((n) => tipi.includes(n)));
-    if (mancano.length) throw new Error(`tipi di ticket assenti nel progetto ${conf.progetto}: ${mancano.map((x) => x.join(' o ')).join('; ')}`);
+    const tipi = await tipiTicket({ jira, progetto: conf.progetto });
+    const mancano = [jp.tipi_versione, jp.tipi_difetto].filter((x) => !scegliTipo(tipi, x));
+    if (mancano.length) throw new Error(`tipi di ticket assenti nel progetto ${conf.progetto}: serve ${mancano.map((x) => x.join(' o ')).join('; ')}, presenti ${elenco(tipi)}`);
     const n = (await cerca({ jira, progetto: conf.progetto, jp })).length;
-    sommario(`## Jira: collegamento riuscito\n\nProgetto ${conf.progetto}, tipi di ticket: ${tipi.join(', ')}. Ticket gia' scritti da GitHub: ${n}.`);
+    sommario(`## Jira: collegamento riuscito\n\nProgetto ${conf.progetto}, tipi di ticket: ${elenco(tipi)}. Ticket gia' scritti da GitHub: ${n}.`);
     return 0;
   }
   const { esiti, errori } = await sincronizza({ api: clientGithub(env.GITHUB_TOKEN), jira, repo: env.GITHUB_REPOSITORY, sito: conf.sito, progetto: conf.progetto, jp, rp: leggi('rilascio-policy.json'), sp: leggi('release-policy.json') });
-  sommario(['## Ticket Jira', '', ...(esiti.length ? ['| Oggetto | Ticket | Azioni |', '|---|---|---|', ...esiti.map((e) => `| ${e.oggetto} | [${e.key}](${conf.sito}/browse/${e.key}) | ${e.azioni.join(', ') || 'gia\' allineato'} |`)] : ['Nessuna versione o issue da riportare.'])].join('\n'));
+  sommario(['## Ticket Jira', '', ...(esiti.length ? ['| Oggetto | Ticket | Azioni |', '|---|---|---|', ...esiti.map((e) => `| ${e.oggetto} | [${e.key}](${conf.sito}/browse/${e.key}) | ${e.azioni.join(', ') || 'gia\' allineato'} |`)] : [errori.length ? 'Nessun ticket aggiornato: vedi gli avvisi.' : 'Nessuna versione o issue da riportare.'])].join('\n'));
   if (errori.length) throw new Error(errori.join(' | '));
   return 0;
 }
