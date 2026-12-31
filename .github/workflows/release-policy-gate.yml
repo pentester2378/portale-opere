@@ -70,3 +70,18 @@ jobs:
           path: ticket.json
           if-no-files-found: ignore
           retention-days: 30
+
+  # Difetti del SAST su Jira (ADR-025): il check e' gia' scritto, qui non cambia.
+  ticket-jira:
+    name: ticket-jira
+    needs: controller-simulato
+    if: ${{ !cancelled() && needs.controller-simulato.result != 'skipped' }}
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      statuses: read
+    uses: ./.github/workflows/ticket-jira.yml
+    secrets:
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
