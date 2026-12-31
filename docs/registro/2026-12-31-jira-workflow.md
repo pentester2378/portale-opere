@@ -26,7 +26,9 @@ Collegamento con il Jira vero: si prova dopo l'unione, perche' il token e' usabi
 Branch `feat/jira-workflow`. Numero della pull request e run di CI: nella pagina della pull request.
 
 ## 6. Problemi incontrati
-Nessuno finora.
+- Prima approvazione della PR #38 annullata da GitHub (`The merge-base changed after approval`): il ramo
+  era partito da quello della PR #36, unita poco prima. Correzione: ramo riallineato a `main`, nuova
+  approvazione. Regola per il futuro: un ramo nuovo parte da `main` dopo l'unione del precedente.
 
 ## 7. Scelte da confermare
 - Le esecuzioni si mettono in coda, una alla volta: due insieme potrebbero creare ticket doppi.
