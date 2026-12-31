@@ -121,3 +121,18 @@ jobs:
             note="${note} Versione dimostrativa: solo su TEST, mai in PROD."
           fi
           gh release create "$TAG" "$f" "$f.sha256" manifest.json --target "$COMMIT" --title "$TAG" --notes "$note" "${opzioni[@]}"
+
+  # Ticket Jira della versione (ADR-025): la release e' gia' pubblicata.
+  ticket-jira:
+    name: ticket-jira
+    needs: pubblica
+    if: ${{ needs.pubblica.result == 'success' }}
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      statuses: read
+    uses: ./.github/workflows/ticket-jira.yml
+    secrets:
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}

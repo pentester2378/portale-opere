@@ -74,3 +74,33 @@ jobs:
         env:
           VERSIONE: ${{ inputs.versione }}
         run: echo "Release ${VERSIONE} autorizzata. L'installazione resta manuale." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Esito del DAST su Jira (ADR-025). autorizza-prod non dipende da questo lavoro.
+  jira-dopo-dast:
+    name: jira-dopo-dast
+    needs: attesa-dast
+    if: ${{ !cancelled() && needs.attesa-dast.result != 'skipped' }}
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      statuses: read
+    uses: ./.github/workflows/ticket-jira.yml
+    secrets:
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+
+  # Approvazione o rifiuto su Jira (ADR-025).
+  jira-dopo-approvazione:
+    name: jira-dopo-approvazione
+    needs: [autorizza-prod, jira-dopo-dast]
+    if: ${{ !cancelled() && needs.autorizza-prod.result != 'skipped' }}
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      statuses: read
+    uses: ./.github/workflows/ticket-jira.yml
+    secrets:
+      JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}

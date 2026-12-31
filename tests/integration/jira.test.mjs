@@ -316,3 +316,21 @@ test('guasto di Jira: avviso negli avvii automatici, errore in quello manuale', 
   assert.deepEqual(esitoErrore('HTTP 401\n::set-env::x', { JIRA_SOLO_AVVISO: 'true' }), { codice: 0, riga: '::warning title=Jira non aggiornato::HTTP 401 ::set-env::x. I gate non cambiano: avviare a mano ticket-jira.' });
   assert.equal(esitoErrore('HTTP 401', {}).codice, 1);
 });
+
+test('workflow: nessun gate dipende da Jira e il token sta solo nel lavoro dedicato', () => {
+  const w = (f) => fs.readFileSync(new URL(`../../.github/workflows/${f}`, import.meta.url), 'utf8');
+  const lavoro = (testo, nome) => testo.split(/\n(?= {2}[a-z][a-z-]*:\n)/).find((b) => b.startsWith(`  ${nome}:\n`));
+  const rilascio = w('rilascio.yml');
+  assert.match(lavoro(rilascio, 'autorizza-prod'), /\n {4}needs: attesa-dast\n/);
+  assert.match(lavoro(rilascio, 'attesa-dast'), /\n {4}needs: installata-su-test\n/);
+  const ticket = w('ticket-jira.yml');
+  assert.match(ticket, /\n {4}environment: jira\n/);
+  assert.match(ticket, /group: ticket-jira\n {6}cancel-in-progress: false\n/);
+  for (const f of ['rilascio.yml', 'release.yml', 'release-policy-gate.yml']) {
+    const t = w(f);
+    assert.ok(!t.includes('secrets: inherit'), f);
+    const chiamate = t.split('uses: ./.github/workflows/ticket-jira.yml').length - 1;
+    assert.equal(t.split('secrets.JIRA_TOKEN').length - 1, chiamate, f);
+    assert.equal(chiamate, f === 'rilascio.yml' ? 2 : 1, f);
+  }
+});
