@@ -73,7 +73,7 @@ const ORDINAMENTI_OPERE = Object.freeze({
   anno: 'o.anno, o.codice_opera',
 });
 
-async function cercaOpere(pool, { q, tipologiaId, associatoId, limite, scarto, ordina }) {
+async function cercaOpere(pool, { q, tipologiaId, associatoId, limite, scarto, ordina, verso }) {
   const r = RISORSE.opera;
   const condizioni = [];
   const parametri = [];
@@ -88,7 +88,7 @@ async function cercaOpere(pool, { q, tipologiaId, associatoId, limite, scarto, o
   // Ordinamento scelto dall'utente: solo colonne di un elenco fisso, mai il testo ricevuto.
   // Valore sconosciuto: ordinamento predefinito (codice dell'opera).
   const ordine = ORDINAMENTI_OPERE[ordina] ?? r.ordine;
-  const sql = `${r.select} ${where} ORDER BY ${ordine} LIMIT $${parametri.length - 1} OFFSET $${parametri.length}`;
+  const sql = `${r.select} ${where} ORDER BY ${ordine} ${verso || ''} LIMIT $${parametri.length - 1} OFFSET $${parametri.length}`;
   return (await pool.query(sql, parametri)).rows;
 }
 

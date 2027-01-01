@@ -113,6 +113,16 @@ test('elenco ordinato per titolo o per anno', async () => {
   }
 });
 
+test('elenco in ordine crescente o decrescente', async () => {
+  const codici = (html) => [...html.matchAll(/>(OPR-\d{6})<\/a>/g)].map((m) => m[1]);
+  const crescente = await user.req('/opere?ordina=codice&verso=asc');
+  const decrescente = await user.req('/opere?ordina=codice&verso=desc');
+  assert.equal(crescente.status, 200);
+  assert.equal(decrescente.status, 200);
+  assert.ok(codici(crescente.text).length > 0);
+  assert.notDeepEqual(codici(crescente.text), codici(decrescente.text), 'ordini diversi');
+});
+
 test('admin: crea, modifica ed elimina dai form, con audit', async () => {
   const prima = (await owner.query('SELECT coalesce(max(id), 0)::int AS m FROM audit_log')).rows[0].m;
   let _csrf = await admin.csrf('/opere/nuova');
