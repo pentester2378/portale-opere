@@ -1,10 +1,8 @@
-# Piano ZAP Automation Framework per la demo DAST (scenario S2), eseguito nel runner di
-# GitHub Actions contro un'istanza temporanea dell'app con dati sintetici.
-# Scope: le rotte di dast/inventario-rotte.json e openapi.json; esclusi /login e /logout,
-# che chiuderebbero o rinnoverebbero la sessione dello scanner.
-# Autenticazione: cookie di sessione e token CSRF dell'admin sintetico, aggiunti a ogni
-# richiesta dal replacer. ${ZAP_SID} e ${ZAP_CSRF} sono sostituiti dal workflow sul runner
-# (ZAP non lo fa nelle regole del replacer); i valori non entrano mai nel repository.
+# Piano ZAP Automation Framework, eseguito su dast-zap-01 contro TEST da scripts/dast/controllore.mjs
+# (ADR-022). Regole e soglie sono quelle provate in CI nella demo DAST.
+# Esclusi /login e /logout, che chiuderebbero o rinnoverebbero la sessione dello scanner.
+# I segnaposto tra ${} li sostituisce il controllore, che genera il piano in una cartella privata
+# e lo cancella a fine scansione: cookie e token non entrano mai nel repository.
 env:
   contexts:
     - name: portale
@@ -57,7 +55,7 @@ jobs:
 
   - type: openapi
     parameters:
-      apiFile: /zap/wrk/openapi.json
+      apiFile: ${ZAP_LAVORO}/openapi.json
       targetUrl: ${ZAP_TARGET}
       context: portale
 
@@ -119,7 +117,7 @@ jobs:
   - type: report
     parameters:
       template: traditional-json
-      reportDir: /zap/wrk
+      reportDir: ${ZAP_LAVORO}
       reportFile: zap-report
     risks: [high, medium, low, info]
     confidences: [high, medium, low, falsepositive]
@@ -127,5 +125,5 @@ jobs:
   - type: report
     parameters:
       template: traditional-html
-      reportDir: /zap/wrk
+      reportDir: ${ZAP_LAVORO}
       reportFile: zap-report

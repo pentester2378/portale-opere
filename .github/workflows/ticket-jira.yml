@@ -1,0 +1,57 @@
+# ticket-jira: riporta su Jira gli esiti di SAST, DAST e approvazione (ADR-025).
+# Lo chiamano release-policy-gate, release e rilascio; si avvia anche a mano da main, per provare il
+# collegamento o recuperare dopo un guasto di Jira. Decide GitHub, Jira mostra: nessun gate dipende
+# da questo workflow. Il token sta nell'ambiente jira, usabile solo da main.
+name: ticket-jira
+
+on:
+  workflow_call:
+    inputs:
+      solo_avviso:
+        description: "true: un guasto di Jira e' un avviso, non un errore"
+        type: boolean
+        default: true
+    secrets:
+      JIRA_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      operazione:
+        description: "verifica: prova il collegamento senza scrivere. sincronizza: aggiorna i ticket"
+        type: choice
+        options: [verifica, sincronizza]
+        default: verifica
+
+permissions: {}
+
+jobs:
+  sincronizza:
+    name: sincronizza
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: jira
+    # Una esecuzione alla volta, le altre in coda: due insieme potrebbero creare doppioni.
+    concurrency:
+      group: ticket-jira
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Confronto con i ticket e aggiornamento
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+          JIRA_CLOUD_ID: ${{ vars.JIRA_CLOUD_ID }}
+          JIRA_SITO: ${{ vars.JIRA_SITO }}
+          JIRA_PROGETTO: ${{ vars.JIRA_PROGETTO }}
+          JIRA_SOLO_AVVISO: ${{ inputs.solo_avviso && 'true' || 'false' }}
+          OPERAZIONE: ${{ inputs.operazione || 'sincronizza' }}
+        run: node scripts/jira.mjs "$OPERAZIONE"

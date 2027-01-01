@@ -1,0 +1,11 @@
+# Controllo ogni 60 secondi dalla fine del ciclo precedente (ADR-010).
+[Unit]
+Description=Avvio periodico del controllore DAST
+
+[Timer]
+OnBootSec=60
+OnUnitInactiveSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target
