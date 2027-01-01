@@ -54,8 +54,10 @@ function createApi(pool) {
       if (!(n >= 0 && n <= max)) throw new ErroreValidazione({ [nome]: `intero da 0 a ${max}` });
       return n;
     };
+    const codice = typeof req.query.codice === 'string' ? req.query.codice.trim().slice(0, 40) : '';
     const righe = await archivio.cercaOpere(pool, {
       q,
+      codice,
       tipologiaId: filtro('tipologia_id'),
       associatoId: filtro('associato_id'),
       limite: Math.max(1, numero('limit', 50, 200)),
