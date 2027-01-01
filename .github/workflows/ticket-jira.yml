@@ -1,10 +1,13 @@
 # ticket-jira: riporta su Jira gli esiti di SAST, DAST e approvazione (ADR-025).
-# Lo chiamano release-policy-gate, release e rilascio; si avvia anche a mano da main, per provare il
-# collegamento o recuperare dopo un guasto di Jira. Decide GitHub, Jira mostra: nessun gate dipende
+# Lo chiamano release-policy-gate, release e rilascio. Parte anche ogni 15 minuti, per correggere i
+# ticket cambiati a mano su Jira, e a mano da main, per provare il collegamento o recuperare subito. Decide GitHub, Jira mostra: nessun gate dipende
 # da questo workflow. Il token sta nell'ambiente jira, usabile solo da main.
 name: ticket-jira
 
 on:
+  schedule:
+    # Minuti lontani dall'ora piena, quando GitHub ritarda di piu'. Un guasto di Jira qui e' un errore.
+    - cron: "7,22,37,52 * * * *"
   workflow_call:
     inputs:
       solo_avviso:

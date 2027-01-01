@@ -56,13 +56,14 @@ differenze. Ripeterlo non crea doppioni. Parte:
 | dopo `release` | crea il ticket della versione, con l'esito del SAST |
 | in `rilascio`, dopo `attesa-dast` | esito del DAST e difetti |
 | in `rilascio`, dopo `autorizza-prod` | approvazione o rifiuto |
+| ogni 15 minuti circa | tutto: corregge i ticket cambiati a mano su Jira (aggiunta del 02/01/2027) |
 | a mano | tutto, per recuperare dopo un guasto di Jira |
 
 ## Regole
 | Regola | Motivo |
 |---|---|
 | Un errore di Jira non cambia l'esito di nessun gate | Jira e' una copia, non un controllo |
-| Negli avvii automatici l'errore appare come avviso; avviato a mano, il workflow fallisce | il guasto si vede senza falsare il rilascio |
+| Nei workflow dei gate l'errore appare come avviso; nel controllo periodico e a mano, `ticket-jira` fallisce | il guasto si vede senza falsare il rilascio |
 | Un ticket chiuso a mano viene riaperto alla sincronizzazione successiva, se su GitHub e' aperto | Jira non sblocca una versione |
 | Ne' un commento ne' uno stato su Jira valgono come approvazione o accettazione del rischio | valgono solo gli ADR-022 e ADR-024 |
 | Ogni ticket porta un'etichetta con la versione o il numero della issue, cercata prima di creare | niente doppioni |
@@ -97,7 +98,7 @@ perche' quelle esistenti sono precedenti all'attivazione.
 2. Codice corretto: ticket del difetto completato.
 3. Nuova release con difetto visibile solo al DAST: ticket della versione, SAST superato.
 4. DAST `FAIL`: gate aggiornato sul ticket della versione e ticket del difetto creato.
-5. Ticket chiuso a mano, poi `ticket-jira`: ticket riaperto, versione ancora bloccata.
+5. Ticket chiuso a mano: il controllo periodico lo riapre, versione ancora bloccata.
 6. Rischio accettato e approvazione: esito, motivo, scadenza e approvatore sui ticket.
 7. Versione corretta con token non valido: `PASS`, avviso su Jira, approvazione possibile.
 8. Token ripristinato e `ticket-jira` a mano: tutti i ticket completati.
@@ -107,6 +108,9 @@ Una pull request che toglie i lavori dai workflow, poi revoca del token. Gate e 
 funzionare come oggi.
 
 ## Limiti
+- Il controllo periodico non e' immediato: GitHub puo' ritardare o saltare un avvio programmato, e nei
+  repository pubblici lo sospende dopo 60 giorni senza attivita'. Un avviso immediato da Jira
+  richiederebbe un token GitHub conservato in Jira: escluso.
 - Il SAST superato di una pull request compare su Jira solo quando il codice diventa una versione.
 - L'installazione su TEST non e' un gate: GitHub conosce solo la versione dichiarata, che il DAST
   confronta con quella in funzione.
