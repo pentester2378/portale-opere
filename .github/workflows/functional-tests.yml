@@ -24,20 +24,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    services:
-      postgres:
-        # PostgreSQL 17.12 su Debian 13 dal mirror ufficiale ECR Public (stesso digest di Docker Hub,
-        # senza i limiti di Docker Hub sugli IP condivisi). Database usa e getta sul runner temporaneo.
-        image: public.ecr.aws/docker/library/postgres@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       PGHOST: 127.0.0.1
       PGPORT: "5432"
@@ -51,6 +37,34 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+      # PostgreSQL 17.12 su Debian 13, database usa e getta sul runner temporaneo. Non e' un "service"
+      # perche' li' il download non si ripete: ECR Public rifiuta a volte gli IP condivisi dei runner.
+      # Docker Hub e' la riserva: stesso digest, quindi stessa immagine.
+      - name: PostgreSQL temporaneo, con download ripetuto
+        env:
+          DIGEST: sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        run: |
+          set -euo pipefail
+          immagine=""
+          for giro in 1 2 3 4; do
+            for registro in public.ecr.aws/docker/library docker.io/library; do
+              if docker pull --quiet "${registro}/postgres@${DIGEST}"; then
+                immagine="${registro}/postgres@${DIGEST}"
+                break 2
+              fi
+              echo "giro ${giro}: ${registro} non disponibile"
+            done
+            sleep $((giro * 15))
+          done
+          if [ -z "$immagine" ]; then echo "::error::PostgreSQL non scaricato da nessun registro"; exit 1; fi
+          docker run --detach --name postgres --publish 127.0.0.1:5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust "$immagine"
+          for _ in $(seq 1 30); do
+            if docker exec postgres pg_isready --quiet --host 127.0.0.1 --username postgres; then exit 0; fi
+            sleep 2
+          done
+          docker logs postgres
+          echo "::error::PostgreSQL non risponde"
+          exit 1
       - name: Dipendenze dal lockfile
         run: |
           node --version
