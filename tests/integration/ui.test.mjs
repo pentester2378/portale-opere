@@ -121,6 +121,12 @@ test('elenco in ordine crescente o decrescente', async () => {
   assert.equal(decrescente.status, 200);
   assert.ok(codici(crescente.text).length > 0);
   assert.notDeepEqual(codici(crescente.text), codici(decrescente.text), 'ordini diversi');
+  // Valori fuori elenco: ordine crescente, nessun errore e nessun SQL eseguito.
+  for (const v of ['DESC', 'desc, (select 1/0)', 'asc; select 1', '__proto__', 'constructor']) {
+    const r = await user.req(`/opere?ordina=codice&verso=${encodeURIComponent(v)}`);
+    assert.equal(r.status, 200, v);
+    assert.deepEqual(codici(r.text), codici(crescente.text), v);
+  }
 });
 
 test('admin: crea, modifica ed elimina dai form, con audit', async () => {
