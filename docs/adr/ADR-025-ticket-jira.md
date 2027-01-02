@@ -110,7 +110,8 @@ funzionare come oggi.
 ## Limiti
 - Il controllo periodico non e' immediato: GitHub puo' ritardare o saltare un avvio programmato, e nei
   repository pubblici lo sospende dopo 60 giorni senza attivita'. Un avviso immediato da Jira
-  richiederebbe un token GitHub conservato in Jira: escluso.
+  richiederebbe un token GitHub conservato in Jira: escluso. Il 02/01/2027, a oltre tre ore
+  dall'attivazione, non era ancora partito: nessuna garanzia si basa su questo avvio.
 - Il SAST superato di una pull request compare su Jira solo quando il codice diventa una versione.
 - L'installazione su TEST non e' un gate: GitHub conosce solo la versione dichiarata, che il DAST
   confronta con quella in funzione.

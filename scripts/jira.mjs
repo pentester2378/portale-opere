@@ -40,7 +40,9 @@ export function clientJira({ cloudId, token }, { fetch: f = fetch, pausa = aspet
     for (let tentativo = 1; ; tentativo += 1) {
       const res = await f(`https://api.atlassian.com/ex/jira/${cloudId}/rest/api/3${percorso}`, {
         method, redirect: 'error', signal: AbortSignal.timeout(20000),
-        headers: { authorization: `Bearer ${token}`, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+        headers: { authorization: `Bearer ${token}`, accept: 'application/json',
+          // Senza lingua Jira ne sceglie una sua per i messaggi. Inglese: in un'altra i nomi dei tipi potrebbero essere tradotti.
+          'accept-language': 'en-US', ...(body ? { 'content-type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
       const testo = await res.text();
@@ -127,12 +129,16 @@ export function leggiIssueDast(issue) {
   return { gate: 'DAST', versione: t[3], oggetto: `versione ${t[3]}`, esito: `${t[1]} ${t[2]}`, conteggi: t[4], intestazioni: ['Problema', 'Regola ZAP', 'Parametro', 'Come correggere'], difetti, rischio };
 }
 
+const GRAVITA = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+const peso = (r) => { const i = GRAVITA.indexOf(r.gravita); return i < 0 ? GRAVITA.length : i; };
 export function leggiIssueSast(issue) {
   const t = leggiTicket(issue.body);
   if (!t || !Array.isArray(t.riscontri)) return null;
   const e = t.eccezione;
   return { gate: 'SAST', versione: null, oggetto: `PR #${Number(t.pull_request)}`, esito: `${t.esito_gate}${t.punteggio === undefined ? '' : ` ${t.punteggio}`}`, conteggi: criticita(t.riscontri),
-    intestazioni: ['Gravita', 'Strumento', 'Regola', 'File e riga'], difetti: t.riscontri.map((r) => [r.gravita, r.strumento, r.regola, `${r.file}:${r.riga ?? '-'}`]),
+    intestazioni: ['Gravità', 'Strumento', 'Regola', 'File e riga'],
+    // I piu' gravi in cima: restano visibili anche quando l'elenco viene accorciato.
+    difetti: [...t.riscontri].sort((a, b) => peso(a) - peso(b)).map((r) => [r.gravita, r.strumento, r.regola, `${r.file}:${r.riga ?? '-'}`]),
     rischio: e && /^\d{4}-\d{2}-\d{2}$/.test(e.scadenza ?? '') ? { da: e.approvatore, scadenza: e.scadenza, motivo: e.giustificazione } : null };
 }
 
@@ -156,6 +162,7 @@ export async function leggiGithub({ api, repo, jp, rp, sp }) {
 const autorizzata = (v) => v.tentativi.at(-1)?.approvazione.stato === 'approvata';
 const testoApprovazione = (a) => (a.da ? `${a.stato} da ${a.da}, ${quando(a.il)}` : a.stato);
 
+const testoTitolo = (stato) => (['approvata', 'rifiutata'].includes(stato) ? stato : `approvazione ${stato}`);
 export function ticketVersione(v, versioni, jp) {
   const ultimo = v.tentativi.at(-1);
   const superata = versioni.slice(versioni.indexOf(v) + 1).find((x) => x.linea === v.linea && autorizzata(x));
@@ -167,7 +174,7 @@ export function ticketVersione(v, versioni, jp) {
   });
   return {
     chiave: `versione-${v.versione}`, tipi: jp.tipi_versione, chiuso: autorizzata(v) || Boolean(superata), etichette: [], togli: [], scadenza: undefined, eventi,
-    titolo: `Versione ${v.versione}: SAST ${v.sast.split(' ')[0]}, DAST ${ultimo?.dast ?? 'in attesa'}, approvazione ${ultimo?.approvazione.stato ?? 'in attesa'}`,
+    titolo: `Versione ${v.versione}: SAST ${v.sast.split(' ')[0]}, DAST ${ultimo?.dast ?? 'in attesa'}, ${testoTitolo(ultimo?.approvazione.stato ?? 'in attesa')}`,
     corpo: doc(
       par('Versione ', txt(v.versione, v.url), `, commit ${v.commit.slice(0, 7)}.`),
       tabella(['Gate', 'Esito'], [['SAST', v.sast], ['DAST', ultimo ? `${ultimo.dast}, ${quando(ultimo.il)}` : 'in attesa'], ['Approvazione', approvazione]]),
@@ -177,6 +184,8 @@ export function ticketVersione(v, versioni, jp) {
 }
 
 const MAX_RIGHE = 30;
+// "Chiuso" e non "corretto": una issue si puo' chiudere anche a mano.
+const situazione = (d) => (!d.aperta ? 'Chiuso su GitHub, gate' : d.rischio ? 'Rischio accettato, gate' : 'Bloccato dal gate');
 export function ticketDifetto(d, jp) {
   const r = d.rischio;
   return {
@@ -187,7 +196,7 @@ export function ticketDifetto(d, jp) {
     eventi: r ? [{ marca: `[Rischio ${d.oggetto} ${r.scadenza}]`, corpo: doc(par(`[Rischio ${d.oggetto} ${r.scadenza}] Rischio accettato da ${pulito(r.da, 60)} fino al ${r.scadenza}. Motivo: ${pulito(r.motivo, 1000)}`)) }] : [],
     titolo: pulito(`Difetto ${d.gate}, ${d.oggetto}: ${d.esito} (${d.conteggi})`),
     corpo: doc(
-      par(`Bloccato dal gate ${d.gate}: ${d.oggetto}, ${d.esito}. `, txt(`Issue GitHub #${d.numero}`, d.url), d.aperta ? ', aperta.' : ', chiusa.'),
+      par(`${situazione(d)} ${d.gate}: ${d.oggetto}, ${d.esito}. `, txt(`Issue GitHub #${d.numero}`, d.url), d.aperta ? ', aperta.' : ', chiusa.'),
       tabella(d.intestazioni, d.difetti.slice(0, MAX_RIGHE).map((x) => x.map((y) => pulito(y)))),
       ...(d.difetti.length > MAX_RIGHE ? [par(`Altri ${d.difetti.length - MAX_RIGHE} nella issue.`)] : []),
       ...(r ? [titolo('Rischio accettato'), tabella(['Campo', 'Valore'], [['Approvatore', pulito(r.da, 60)], ['Scadenza', r.scadenza], ['Motivo', pulito(r.motivo, 1000)]])] : []),
@@ -281,7 +290,7 @@ async function allinea({ jira, progetto, jp, tipi, trovati, voluto }) {
   if (voluto.chiuso && !chiuso) { await sposta(jira, t.key, 'done'); azioni.push('completato'); }
   if (!voluto.chiuso && chiuso) {
     await sposta(jira, t.key, 'new');
-    await jira('POST', `/issue/${t.key}/comment`, { body: doc(par('Riaperto: su GitHub il gate non e\' ancora superato.')) });
+    await jira('POST', `/issue/${t.key}/comment`, { body: doc(par('Riaperto: su GitHub il gate non è ancora superato.')) });
     azioni.push('riaperto');
   }
   return { key: t.key, ticket: t, azioni };
@@ -363,7 +372,7 @@ async function main() {
     return 0;
   }
   const { esiti, errori } = await sincronizza({ api: clientGithub(env.GITHUB_TOKEN), jira, repo: env.GITHUB_REPOSITORY, sito: conf.sito, progetto: conf.progetto, jp, rp: leggi('rilascio-policy.json'), sp: leggi('release-policy.json') });
-  sommario(['## Ticket Jira', '', ...(esiti.length ? ['| Oggetto | Ticket | Azioni |', '|---|---|---|', ...esiti.map((e) => `| ${e.oggetto} | [${e.key}](${conf.sito}/browse/${e.key}) | ${e.azioni.join(', ') || 'gia\' allineato'} |`)] : [errori.length ? 'Nessun ticket aggiornato: vedi gli avvisi.' : 'Nessuna versione o issue da riportare.'])].join('\n'));
+  sommario(['## Ticket Jira', '', ...(esiti.length ? ['| Oggetto | Ticket | Azioni |', '|---|---|---|', ...esiti.map((e) => `| ${e.oggetto} | [${e.key}](${conf.sito}/browse/${e.key}) | ${e.azioni.join(', ') || 'già allineato'} |`)] : [errori.length ? 'Nessun ticket aggiornato: vedi gli avvisi.' : 'Nessuna versione o issue da riportare.'])].join('\n'));
   if (errori.length) throw new Error(errori.join(' | '));
   return 0;
 }
