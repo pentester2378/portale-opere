@@ -338,6 +338,10 @@ test('workflow: nessun gate dipende da Jira e il token sta solo nel lavoro dedic
   const ticket = w('ticket-jira.yml');
   assert.match(ticket, /\n {4}environment: jira\n/);
   assert.match(ticket, /group: ticket-jira\n {6}cancel-in-progress: false\n/);
+  // Controllo periodico: senza input deve sincronizzare e mostrare il guasto come errore.
+  assert.match(ticket, /\n {2}schedule:\n(?: {4}#.*\n)* {4}- cron: "7,22,37,52 \* \* \* \*"\n/);
+  assert.ok(ticket.includes("OPERAZIONE: ${{ inputs.operazione || 'sincronizza' }}"));
+  assert.ok(ticket.includes("JIRA_SOLO_AVVISO: ${{ inputs.solo_avviso && 'true' || 'false' }}"));
   for (const f of ['rilascio.yml', 'release.yml', 'release-policy-gate.yml']) {
     const t = w(f);
     assert.ok(!t.includes('secrets: inherit'), f);
