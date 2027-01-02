@@ -125,6 +125,7 @@ test('versione: un ticket con i tre gate, aggiornato a ogni passo e completato c
   Object.assign(x.g.run[100], { voto: 'approved' });
   ok(await x.vai());
   assert.match(x.testo(t), /approvata da pentester2378-approver, 2027-01-05 10:00 UTC/);
+  assert.match(t.fields.summary, /DAST PASS 99, approvata$/);
   assert.equal(x.cat(t), 'done');
   assert.equal(x.j.ticket.length, 1);
   assert.equal(x.note(t).length, 2);
@@ -172,7 +173,7 @@ test('ogni tentativo aggiunge un commento e i precedenti restano', async () => {
   ok(await x.vai());
   const t = x.di('versione-1.2.0-demo');
   assert.deepEqual(x.note(t).map((n) => n.split(']')[0]), ['[DAST 100', '[DAST 101', '[DAST 102', '[Approvazione 102']);
-  assert.match(t.fields.summary, /approvazione rifiutata/);
+  assert.match(t.fields.summary, /PASS_CON_ECCEZIONE 79, rifiutata$/);
   assert.equal(x.cat(t), 'new');
 });
 
@@ -183,12 +184,14 @@ test('rischio accettato: etichetta, scadenza e motivo; una correzione fallita li
   const t = x.di('issue-50');
   assert.ok(t.fields.labels.includes('rischio-accettato'));
   assert.equal(t.fields.duedate, '2027-02-28');
+  assert.match(x.testo(t), /^Rischio accettato, gate DAST: /);
   assert.match(x.testo(t), /Solo dati sintetici, correzione pianificata/);
   assert.equal(x.cat(t), 'new');
   x.g.issues[0] = issueDast(50, '1.2.1-demo');
   ok(await x.vai());
   assert.ok(!t.fields.labels.includes('rischio-accettato'));
   assert.equal(t.fields.duedate, null);
+  assert.match(x.testo(t), /^Bloccato dal gate DAST: /);
   assert.equal(x.note(t).length, 1);
 });
 
@@ -205,8 +208,22 @@ test('SAST: difetto prima che esista una versione, eccezione e chiusura', async 
   x.g.issues[0] = issueSast(51, { state: 'closed' });
   ok(await x.vai());
   assert.equal(x.cat(t), 'done');
+  assert.match(x.testo(t), /^Chiuso su GitHub, gate SAST: /);
   // La storia del rischio accettato resta.
   assert.ok(t.fields.labels.includes('rischio-accettato'));
+});
+
+test('SAST: i difetti piu\' gravi sono in cima e restano anche con un elenco lungo', async () => {
+  const x = scena();
+  const r = (gravita, n) => ({ gravita, strumento: 'semgrep', regola: `regola-${n}`, file: `src/${n}.js`, riga: 1, impronta: n });
+  const riscontri = [...Array.from({ length: 31 }, (_, i) => r('LOW', `l${i}`)), r('MEDIUM', 'm'), r('ALTRO', 'z'), r('CRITICAL', 'c'), r('HIGH', 'h')];
+  x.g.issues.push({ ...issueSast(51), body: corpoTicket({ schema_version: 1, tipo: 'SAST', pull_request: 40, head_sha: 'b'.repeat(40), run_id: '5', esito_tecnico: 'FAIL', punteggio: 0, soglia: 90, conteggi: {}, esito_gate: 'FAIL', motivo: 'x', riscontri, eccezione: null }) });
+  ok(await x.vai());
+  const testo = x.testo(x.di('issue-51'));
+  assert.match(testo, /Gravità/);
+  assert.deepEqual(testo.match(/^(CRITICAL|HIGH|MEDIUM|LOW|ALTRO)$/gm).slice(0, 4), ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']);
+  assert.match(testo, /Altri 5 nella issue/);
+  assert.ok(!testo.includes('ALTRO'));
 });
 
 test('Jira non decide: un ticket chiuso a mano si riapre, "in corso" e le etichette a mano restano', async () => {
@@ -313,6 +330,7 @@ test('client Jira: indirizzo, ripetizioni ed errori senza token', async () => {
   assert.deepEqual((await tipiTicket({ jira, progetto: 'POR' })).map((t) => t.name), ['Task']);
   assert.equal(chiamate[0].url, 'https://api.atlassian.com/ex/jira/id-di-prova/rest/api/3/issue/createmeta/POR/issuetypes?startAt=0&maxResults=50');
   assert.equal(chiamate[0].o.headers.authorization, 'Bearer valore-di-prova');
+  assert.equal(chiamate[0].o.headers['accept-language'], 'en-US');
   // Una scrittura con esito incerto non si ripete: creerebbe un doppione.
   chiamate.length = 0;
   risposte.push([502, {}]);
